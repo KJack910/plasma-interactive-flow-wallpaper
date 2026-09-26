@@ -104,6 +104,54 @@
       <label>Particle simulation: pseudo-2D or volumetric 3D.</label>
       <default>0</default>
     </entry>
+    <entry name="trailIntensity" type="Double">
+      <label>Particle trail intensity multiplier.</label>
+      <default>1.0</default>
+    </entry>
+    <entry name="trailDensity" type="Double">
+      <label>Particle trail density multiplier.</label>
+      <default>1.0</default>
+    </entry>
+    <entry name="trailLength" type="Double">
+      <label>Particle trail length multiplier.</label>
+      <default>1.0</default>
+    </entry>
+    <entry name="colorPreset" type="Int">
+      <label>Coordinated color aesthetic preset: Custom, Original, Aurora, Ice, Sunset or Neon.</label>
+      <default>0</default>
+    </entry>
+    <entry name="particleColorStyle" type="Int">
+      <label>Particle color palette: original, cool, warm or rainbow.</label>
+      <default>0</default>
+    </entry>
+    <entry name="waveColorPalette" type="Int">
+      <label>Wave color palette: original, aurora, ice, sunset or neon.</label>
+      <default>0</default>
+    </entry>
+    <entry name="waveGroupColors" type="Bool">
+      <label>Use related but distinct accents for upper, center and lower flows when a non-original palette is selected.</label>
+      <default>false</default>
+    </entry>
+    <entry name="linkFlowParticleColors" type="Bool">
+      <label>Derive particle colors from the wave palette without changing the saved particle palette.</label>
+      <default>false</default>
+    </entry>
+    <entry name="flowColorGradient" type="Double">
+      <label>Optional restrained highlight along flow filaments.</label>
+      <min>0.0</min><max>1.0</max><default>0.0</default>
+    </entry>
+    <entry name="flowColorSaturation" type="Double">
+      <label>Wave color saturation multiplier, independent of particles.</label>
+      <min>0.5</min><max>1.5</max><default>1.0</default>
+    </entry>
+    <entry name="flowColorBrightness" type="Double">
+      <label>Wave color brightness multiplier, independent of background.</label>
+      <min>0.5</min><max>1.5</max><default>1.0</default>
+    </entry>
+    <entry name="flowColorAnimation" type="Bool">
+      <label>Slowly cycle hue in flow colors; original white stays unchanged.</label>
+      <default>false</default>
+    </entry>
     <entry name="pauseWhenHidden" type="Bool">
       <label>Pause rendering when the wallpaper item is hidden or its output is fully covered.</label>
       <default>true</default>

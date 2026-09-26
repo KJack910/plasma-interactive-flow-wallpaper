@@ -38,6 +38,17 @@ class XmbRendererItem : public QQuickFramebufferObject
     Q_PROPERTY(int splineBackend READ splineBackend WRITE setSplineBackend NOTIFY splineBackendChanged)
     Q_PROPERTY(int particleStyle READ particleStyle WRITE setParticleStyle NOTIFY particleStyleChanged)
     Q_PROPERTY(int particleSimulation READ particleSimulation WRITE setParticleSimulation NOTIFY particleSimulationChanged)
+    Q_PROPERTY(qreal trailIntensity READ trailIntensity WRITE setTrailIntensity NOTIFY trailIntensityChanged)
+    Q_PROPERTY(qreal trailDensity READ trailDensity WRITE setTrailDensity NOTIFY trailDensityChanged)
+    Q_PROPERTY(qreal trailLength READ trailLength WRITE setTrailLength NOTIFY trailLengthChanged)
+    Q_PROPERTY(int particleColorStyle READ particleColorStyle WRITE setParticleColorStyle NOTIFY particleColorStyleChanged)
+    Q_PROPERTY(int waveColorPalette READ waveColorPalette WRITE setWaveColorPalette NOTIFY waveColorPaletteChanged)
+    Q_PROPERTY(bool waveGroupColors READ waveGroupColors WRITE setWaveGroupColors NOTIFY waveGroupColorsChanged)
+    Q_PROPERTY(bool linkFlowParticleColors READ linkFlowParticleColors WRITE setLinkFlowParticleColors NOTIFY linkFlowParticleColorsChanged)
+    Q_PROPERTY(qreal flowColorGradient READ flowColorGradient WRITE setFlowColorGradient NOTIFY flowColorGradientChanged)
+    Q_PROPERTY(qreal flowColorSaturation READ flowColorSaturation WRITE setFlowColorSaturation NOTIFY flowColorSaturationChanged)
+    Q_PROPERTY(qreal flowColorBrightness READ flowColorBrightness WRITE setFlowColorBrightness NOTIFY flowColorBrightnessChanged)
+    Q_PROPERTY(bool flowColorAnimation READ flowColorAnimation WRITE setFlowColorAnimation NOTIFY flowColorAnimationChanged)
     Q_PROPERTY(bool pauseWhenHidden READ pauseWhenHidden WRITE setPauseWhenHidden NOTIFY pauseWhenHiddenChanged)
     Q_PROPERTY(bool pauseWhenCovered READ pauseWhenCovered WRITE setPauseWhenCovered NOTIFY pauseWhenCoveredChanged)
     Q_PROPERTY(bool renderingPaused READ renderingPaused WRITE setRenderingPaused NOTIFY renderingPausedChanged)
@@ -75,6 +86,17 @@ public:
     int splineBackend() const { return m_splineBackend; }
     int particleStyle() const { return m_particleStyle; }
     int particleSimulation() const { return m_particleSimulation; }
+    qreal trailIntensity() const { return m_trailIntensity; }
+    qreal trailDensity() const { return m_trailDensity; }
+    qreal trailLength() const { return m_trailLength; }
+    int particleColorStyle() const { return m_particleColorStyle; }
+    int waveColorPalette() const { return m_waveColorPalette; }
+    bool waveGroupColors() const { return m_waveGroupColors; }
+    bool linkFlowParticleColors() const { return m_linkFlowParticleColors; }
+    qreal flowColorGradient() const { return m_flowColorGradient; }
+    qreal flowColorSaturation() const { return m_flowColorSaturation; }
+    qreal flowColorBrightness() const { return m_flowColorBrightness; }
+    bool flowColorAnimation() const { return m_flowColorAnimation; }
     bool pauseWhenHidden() const { return m_pauseWhenHidden; }
     bool pauseWhenCovered() const { return m_pauseWhenCovered; }
     bool renderingPaused() const { return m_renderingPaused; }
@@ -106,6 +128,17 @@ public:
     void setSplineBackend(int value);
     void setParticleStyle(int value);
     void setParticleSimulation(int value);
+    void setTrailIntensity(qreal value);
+    void setTrailDensity(qreal value);
+    void setTrailLength(qreal value);
+    void setParticleColorStyle(int value);
+    void setWaveColorPalette(int value);
+    void setWaveGroupColors(bool value);
+    void setLinkFlowParticleColors(bool value);
+    void setFlowColorGradient(qreal value);
+    void setFlowColorSaturation(qreal value);
+    void setFlowColorBrightness(qreal value);
+    void setFlowColorAnimation(bool value);
     void setPauseWhenHidden(bool value);
     void setPauseWhenCovered(bool value);
     void setRenderingPaused(bool value);
@@ -144,6 +177,17 @@ signals:
     void splineBackendChanged();
     void particleStyleChanged();
     void particleSimulationChanged();
+    void trailIntensityChanged();
+    void trailDensityChanged();
+    void trailLengthChanged();
+    void particleColorStyleChanged();
+    void waveColorPaletteChanged();
+    void waveGroupColorsChanged();
+    void linkFlowParticleColorsChanged();
+    void flowColorGradientChanged();
+    void flowColorSaturationChanged();
+    void flowColorBrightnessChanged();
+    void flowColorAnimationChanged();
     void pauseWhenHiddenChanged();
     void pauseWhenCoveredChanged();
     void renderingPausedChanged();
@@ -191,6 +235,17 @@ private:
     int m_splineBackend = 1;
     int m_particleStyle = 0;
     int m_particleSimulation = 0;
+    qreal m_trailIntensity = 1.0;
+    qreal m_trailDensity = 1.0;
+    qreal m_trailLength = 1.0;
+    int m_particleColorStyle = 0;
+    int m_waveColorPalette = 0;
+    bool m_waveGroupColors = false;
+    bool m_linkFlowParticleColors = false;
+    qreal m_flowColorGradient = 0.0;
+    qreal m_flowColorSaturation = 1.0;
+    qreal m_flowColorBrightness = 1.0;
+    bool m_flowColorAnimation = false;
     bool m_pauseWhenHidden = true;
     bool m_pauseWhenCovered = true;
     bool m_renderingPaused = false;

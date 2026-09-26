@@ -7,6 +7,7 @@ The CTest suite covers:
 - zoom limits;
 - mesh visibility;
 - mesh geometry and deduplication;
+- deterministic particle sprite/trail buffer contents and trail-density bounds;
 - CPU/GPU spline equivalence when an OpenGL 3.3 context is available;
 - the GPU spline path (marked skipped by CTest when the headless environment
   cannot create an OpenGL 3.3 context);
@@ -44,6 +45,12 @@ python3 tests/test-kscreen-topology.py
 12. Toggle `Energy saving` off; verify that a fully covered output keeps rendering, then enable it and verify the covered-output pause resumes.
 13. Toggle `Horizontal overscan` off and verify complete rendering at each output edge at base zoom 1.0; the Base zoom control must clamp to 1.0 in this mode. Enable overscan to restore the 0.40–3.50 range and verify waves/particles can continue past horizontal desktop bounds.
 14. Run `scripts/diagnose.sh` and inspect the `plasmashell` log.
+15. Confirm the default trail intensity/density/length are 1.00× and the `Original` palette keeps the existing appearance; verify trail controls in volumetric 3D and color palettes in both simulations.
+16. Apply each color preset and verify it changes only flow/particle color settings; flow speed, geometry/count, quality and FPS must remain unchanged. Selecting `Custom` must retain the current values, and manually editing any color control must mark the preset `Custom` without reverting the edit.
+17. With a non-Original flow palette, toggle upper/center/lower accents and verify the three regions use related colors. Toggle palette linking and confirm Aurora/Ice map to Cool, Sunset to Warm and Neon to Rainbow; turning linking off restores the separately saved particle palette.
+18. Vary flow highlight, saturation and brightness at minimum/default/maximum; verify they affect waves only. Enable hue animation and confirm a slow 60-second cycle; Original stays white and animation is off by default.
+19. Vary trail density and verify only the number of trails changes; the configured particle population must remain unchanged. Check intensity and length at their minimum, default and maximum values.
+20. For optional GPU attribution, start `plasmashell` with `XMB_PARTICLE_GPU_TIMERS=1` in its environment and inspect the log for separate asynchronous sprite/trail averages. The values are per output and diagnostic, not a substitute for repeatable A/B timing.
 
 ## Acceptance criteria
 

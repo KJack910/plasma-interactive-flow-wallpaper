@@ -23,6 +23,30 @@ Item {
     signal configurationChanged()
     function saveConfig() {}
 
+    function applyColorPreset(index) {
+        const presets = [
+            null,
+            { waveColorPalette: 0, particleColorStyle: 0, waveGroupColors: false, linkFlowParticleColors: false, flowColorGradient: 0.0, flowColorSaturation: 1.0, flowColorBrightness: 1.0, flowColorAnimation: false },
+            { waveColorPalette: 1, particleColorStyle: 1, waveGroupColors: true, linkFlowParticleColors: false, flowColorGradient: 0.35, flowColorSaturation: 1.0, flowColorBrightness: 1.0, flowColorAnimation: false },
+            { waveColorPalette: 2, particleColorStyle: 1, waveGroupColors: true, linkFlowParticleColors: false, flowColorGradient: 0.25, flowColorSaturation: 0.9, flowColorBrightness: 1.05, flowColorAnimation: false },
+            { waveColorPalette: 3, particleColorStyle: 2, waveGroupColors: true, linkFlowParticleColors: false, flowColorGradient: 0.45, flowColorSaturation: 1.1, flowColorBrightness: 1.05, flowColorAnimation: false },
+            { waveColorPalette: 4, particleColorStyle: 3, waveGroupColors: true, linkFlowParticleColors: false, flowColorGradient: 0.6, flowColorSaturation: 1.15, flowColorBrightness: 1.05, flowColorAnimation: false }
+        ];
+        root.cfg_colorPreset = index;
+        const preset = presets[index];
+        if (preset) {
+            root.cfg_waveColorPalette = preset.waveColorPalette;
+            root.cfg_particleColorStyle = preset.particleColorStyle;
+            root.cfg_waveGroupColors = preset.waveGroupColors;
+            root.cfg_linkFlowParticleColors = preset.linkFlowParticleColors;
+            root.cfg_flowColorGradient = preset.flowColorGradient;
+            root.cfg_flowColorSaturation = preset.flowColorSaturation;
+            root.cfg_flowColorBrightness = preset.flowColorBrightness;
+            root.cfg_flowColorAnimation = preset.flowColorAnimation;
+        }
+        root.configurationChanged();
+    }
+
     property int cfg_quality: wallpaperConfiguration ? (wallpaperConfiguration.quality ?? 3) : 3
     property int cfg_targetFps: wallpaperConfiguration ? (wallpaperConfiguration.targetFps ?? 120) : 120
     property int cfg_particleCount: wallpaperConfiguration ? (wallpaperConfiguration.particleCount ?? 12000) : 12000
@@ -48,6 +72,18 @@ Item {
     property int cfg_renderStyle: wallpaperConfiguration ? (wallpaperConfiguration.renderStyle ?? 0) : 0
     property int cfg_particleStyle: wallpaperConfiguration ? (wallpaperConfiguration.particleStyle ?? 0) : 0
     property int cfg_particleSimulation: wallpaperConfiguration ? (wallpaperConfiguration.particleSimulation ?? 0) : 0
+    property double cfg_trailIntensity: wallpaperConfiguration ? (wallpaperConfiguration.trailIntensity ?? 1.0) : 1.0
+    property double cfg_trailDensity: wallpaperConfiguration ? (wallpaperConfiguration.trailDensity ?? 1.0) : 1.0
+    property double cfg_trailLength: wallpaperConfiguration ? (wallpaperConfiguration.trailLength ?? 1.0) : 1.0
+    property int cfg_particleColorStyle: wallpaperConfiguration ? (wallpaperConfiguration.particleColorStyle ?? 0) : 0
+    property int cfg_colorPreset: wallpaperConfiguration ? (wallpaperConfiguration.colorPreset ?? 0) : 0
+    property int cfg_waveColorPalette: wallpaperConfiguration ? (wallpaperConfiguration.waveColorPalette ?? 0) : 0
+    property bool cfg_waveGroupColors: wallpaperConfiguration ? (wallpaperConfiguration.waveGroupColors ?? false) : false
+    property bool cfg_linkFlowParticleColors: wallpaperConfiguration ? (wallpaperConfiguration.linkFlowParticleColors ?? false) : false
+    property double cfg_flowColorGradient: wallpaperConfiguration ? (wallpaperConfiguration.flowColorGradient ?? 0.0) : 0.0
+    property double cfg_flowColorSaturation: wallpaperConfiguration ? (wallpaperConfiguration.flowColorSaturation ?? 1.0) : 1.0
+    property double cfg_flowColorBrightness: wallpaperConfiguration ? (wallpaperConfiguration.flowColorBrightness ?? 1.0) : 1.0
+    property bool cfg_flowColorAnimation: wallpaperConfiguration ? (wallpaperConfiguration.flowColorAnimation ?? false) : false
     property bool cfg_pauseWhenHidden: wallpaperConfiguration ? (wallpaperConfiguration.pauseWhenHidden ?? true) : true
     property bool cfg_renderingPaused: wallpaperConfiguration ? (wallpaperConfiguration.renderingPaused ?? false) : false
 
@@ -133,6 +169,135 @@ Item {
                 model: [i18n("Pseudo-2D"), i18n("Volumetric 3D")]
                 currentIndex: root.cfg_particleSimulation
                 onActivated: { root.cfg_particleSimulation = index; root.configurationChanged() }
+            }
+            ComboBox {
+                Kirigami.FormData.label: i18n("Color aesthetic:")
+                model: [i18n("Custom"), i18n("Original"), i18n("Aurora"), i18n("Ice"), i18n("Sunset"), i18n("Neon")]
+                currentIndex: root.cfg_colorPreset
+                onActivated: index => root.applyColorPreset(index)
+            }
+            Label {
+                Layout.fillWidth: true
+                text: i18n("Presets coordinate flow and particle color options only. After applying one, edit any color control to switch to Custom; choosing Custom keeps the current colors.")
+                wrapMode: Text.WordWrap
+                color: Kirigami.Theme.disabledTextColor
+            }
+            ComboBox {
+                Kirigami.FormData.label: i18n("Particle colors:")
+                model: [i18n("Original"), i18n("Cool"), i18n("Warm"), i18n("Rainbow")]
+                currentIndex: root.cfg_particleColorStyle
+                onActivated: { root.cfg_particleColorStyle = index; root.cfg_colorPreset = 0; root.configurationChanged() }
+            }
+            ComboBox {
+                Kirigami.FormData.label: i18n("Wave colors:")
+                model: [i18n("Original"), i18n("Aurora"), i18n("Ice"), i18n("Sunset"), i18n("Neon")]
+                currentIndex: root.cfg_waveColorPalette
+                onActivated: { root.cfg_waveColorPalette = index; root.cfg_colorPreset = 0; root.configurationChanged() }
+            }
+            CheckBox {
+                Kirigami.FormData.label: i18n("Flow band colors:")
+                text: i18n("Distinct upper, center and lower flow accents")
+                checked: root.cfg_waveGroupColors
+                onToggled: { root.cfg_waveGroupColors = checked; root.cfg_colorPreset = 0; root.configurationChanged() }
+            }
+            Label {
+                Layout.fillWidth: true
+                text: i18n("Uses related shades within the selected non-Original wave palette; Original colors remain unchanged.")
+                wrapMode: Text.WordWrap
+                color: Kirigami.Theme.disabledTextColor
+            }
+            CheckBox {
+                Kirigami.FormData.label: i18n("Particle palette link:")
+                text: i18n("Link particle colors to the flow palette")
+                checked: root.cfg_linkFlowParticleColors
+                onToggled: { root.cfg_linkFlowParticleColors = checked; root.cfg_colorPreset = 0; root.configurationChanged() }
+            }
+            Label {
+                Layout.fillWidth: true
+                text: i18n("Maps Aurora/Ice to Cool, Sunset to Warm and Neon to Rainbow. Your saved particle palette is retained and used again when linking is off.")
+                wrapMode: Text.WordWrap
+                color: Kirigami.Theme.disabledTextColor
+            }
+            RowLayout {
+                Kirigami.FormData.label: i18n("Flow highlight:")
+                Slider {
+                    Layout.preferredWidth: 260
+                    from: 0.0; to: 1.0; stepSize: 0.05
+                    value: root.cfg_flowColorGradient
+                    onMoved: { root.cfg_flowColorGradient = value; root.cfg_colorPreset = 0; root.configurationChanged() }
+                }
+                Label { text: root.cfg_flowColorGradient.toFixed(2) }
+            }
+            RowLayout {
+                Kirigami.FormData.label: i18n("Wave color saturation:")
+                Slider {
+                    Layout.preferredWidth: 260
+                    from: 0.5; to: 1.5; stepSize: 0.05
+                    value: root.cfg_flowColorSaturation
+                    onMoved: { root.cfg_flowColorSaturation = value; root.cfg_colorPreset = 0; root.configurationChanged() }
+                }
+                Label { text: root.cfg_flowColorSaturation.toFixed(2) + "×" }
+            }
+            RowLayout {
+                Kirigami.FormData.label: i18n("Wave color brightness:")
+                Slider {
+                    Layout.preferredWidth: 260
+                    from: 0.5; to: 1.5; stepSize: 0.05
+                    value: root.cfg_flowColorBrightness
+                    onMoved: { root.cfg_flowColorBrightness = value; root.cfg_colorPreset = 0; root.configurationChanged() }
+                }
+                Label { text: root.cfg_flowColorBrightness.toFixed(2) + "×" }
+            }
+            CheckBox {
+                Kirigami.FormData.label: i18n("Flow color animation:")
+                text: i18n("Slowly cycle flow hues (60-second loop; Original stays white)")
+                checked: root.cfg_flowColorAnimation
+                onToggled: { root.cfg_flowColorAnimation = checked; root.cfg_colorPreset = 0; root.configurationChanged() }
+            }
+            Label {
+                Layout.fillWidth: true
+                text: i18n("These optional controls affect wave/flow colors only. Defaults preserve the current appearance; highlight follows filament intensity. They do not affect particles, background brightness or opacity.")
+                wrapMode: Text.WordWrap
+                color: Kirigami.Theme.disabledTextColor
+            }
+            RowLayout {
+                Kirigami.FormData.label: i18n("Trail intensity:")
+                Slider {
+                    id: trailIntensitySlider
+                    Layout.preferredWidth: 260
+                    from: 0.0; to: 2.0; stepSize: 0.05
+                    value: root.cfg_trailIntensity
+                    onMoved: { root.cfg_trailIntensity = value; root.configurationChanged() }
+                }
+                Label { text: trailIntensitySlider.value.toFixed(2) + "×" }
+            }
+            RowLayout {
+                Kirigami.FormData.label: i18n("Trail density:")
+                Slider {
+                    id: trailDensitySlider
+                    Layout.preferredWidth: 260
+                    from: 0.25; to: 2.0; stepSize: 0.05
+                    value: root.cfg_trailDensity
+                    onMoved: { root.cfg_trailDensity = value; root.configurationChanged() }
+                }
+                Label { text: trailDensitySlider.value.toFixed(2) + "×" }
+            }
+            RowLayout {
+                Kirigami.FormData.label: i18n("Trail length:")
+                Slider {
+                    id: trailLengthSlider
+                    Layout.preferredWidth: 260
+                    from: 0.25; to: 2.0; stepSize: 0.05
+                    value: root.cfg_trailLength
+                    onMoved: { root.cfg_trailLength = value; root.configurationChanged() }
+                }
+                Label { text: trailLengthSlider.value.toFixed(2) + "×" }
+            }
+            Label {
+                Layout.fillWidth: true
+                text: i18n("Trail controls affect volumetric 3D mode; color applies to both simulations.")
+                wrapMode: Text.WordWrap
+                color: Kirigami.Theme.disabledTextColor
             }
             ComboBox {
                 Kirigami.FormData.label: i18n("Rendering structure:")

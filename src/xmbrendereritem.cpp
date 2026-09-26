@@ -6,6 +6,7 @@
 #include "outputvisibilitycontroller.h"
 #include "splinetexture.h"
 #include "splinetexturegpu.h"
+#include "particlegeometry.h"
 
 #include <QEvent>
 #include <QWheelEvent>
@@ -37,6 +38,22 @@
 
 namespace
 {
+
+    int flowParticlePalette(int wavePalette)
+    {
+        switch (wavePalette) {
+            case 1: // Aurora
+            case 2: // Ice
+                return 1; // Cool
+            case 3: // Sunset
+                return 2; // Warm
+            case 4: // Neon
+                return 3; // Rainbow
+            case 0:
+            default:
+                return 0; // Original
+        }
+    }
 
     constexpr int kSplineTexW = XmbSpline::width;
     constexpr int kSplineTexH = XmbSpline::height;
@@ -264,6 +281,14 @@ uniform float opacity;
 uniform float brightness;
 uniform float fresnelPower;
 uniform float fresnelScale;
+uniform int uWaveColorPalette;
+uniform bool uWaveGroupColors;
+uniform int uWaveGroup;
+uniform float uFlowColorGradient;
+uniform float uFlowColorSaturation;
+uniform float uFlowColorBrightness;
+uniform bool uFlowColorAnimation;
+uniform float uFlowColorAnimationTime;
 void main() {
     vec3 dx = dFdx(vPos);
     vec3 dy = dFdy(vPos);
@@ -271,7 +296,47 @@ void main() {
     float F = fresnelScale * pow(1.0 + dot(vec3(0.0, 0.0, -1.0), N), fresnelPower);
     float filamentBody = F * mix(0.92, 1.18, vFilament) + 0.032 * vFilament;
     float depthLight = mix(0.82, 1.14, clamp(0.5 - vDepth * 0.32, 0.0, 1.0));
-    oColor = vec4(vec3(depthLight), min(1.0, filamentBody * opacity * brightness * depthLight));
+    vec3 paletteColor;
+    switch (uWaveColorPalette) {
+        case 1: // Aurora
+            paletteColor = uWaveGroupColors && uWaveGroup == 0 ? vec3(0.28, 0.88, 0.72)
+                : (uWaveGroupColors && uWaveGroup == 2 ? vec3(0.12, 0.78, 0.58) : vec3(0.18, 1.00, 0.70));
+            break;
+        case 2: // Ice
+            paletteColor = uWaveGroupColors && uWaveGroup == 0 ? vec3(0.46, 0.84, 1.00)
+                : (uWaveGroupColors && uWaveGroup == 2 ? vec3(0.20, 0.62, 0.92) : vec3(0.30, 0.78, 1.00));
+            break;
+        case 3: // Sunset
+            paletteColor = uWaveGroupColors && uWaveGroup == 0 ? vec3(1.00, 0.55, 0.28)
+                : (uWaveGroupColors && uWaveGroup == 2 ? vec3(0.92, 0.28, 0.22) : vec3(1.00, 0.40, 0.18));
+            break;
+        case 4: // Neon
+            paletteColor = uWaveGroupColors && uWaveGroup == 0 ? vec3(1.00, 0.38, 0.88)
+                : (uWaveGroupColors && uWaveGroup == 2 ? vec3(0.68, 0.20, 1.00) : vec3(0.94, 0.24, 1.00));
+            break;
+        case 0:
+        default: paletteColor = vec3(1.0); break; // Original: neutral white
+    }
+    if (uFlowColorGradient > 0.0) {
+        float highlight = uFlowColorGradient * clamp(vFilament, 0.0, 1.0) * 0.35;
+        paletteColor = mix(paletteColor, min(vec3(1.0), paletteColor * 1.25 + vec3(0.08)), highlight);
+    }
+    float colorLuma = dot(paletteColor, vec3(0.2126, 0.7152, 0.0722));
+    paletteColor = mix(vec3(colorLuma), paletteColor, uFlowColorSaturation) * uFlowColorBrightness;
+    if (uFlowColorAnimation && uWaveColorPalette != 0) {
+        float hueAngle = 6.28318530718 * mod(uFlowColorAnimationTime / 60.0, 1.0);
+        float hueCos = cos(hueAngle);
+        float hueSin = sin(hueAngle);
+        vec3 yiq = vec3(
+            dot(paletteColor, vec3(0.299, 0.587, 0.114)),
+            dot(paletteColor, vec3(0.596, -0.274, -0.322)),
+            dot(paletteColor, vec3(0.211, -0.523, 0.312)));
+        float rotatedI = yiq.y * hueCos - yiq.z * hueSin;
+        float rotatedQ = yiq.y * hueSin + yiq.z * hueCos;
+        paletteColor = vec3(yiq.x) + rotatedI * vec3(0.956, -0.272, -1.106)
+            + rotatedQ * vec3(0.621, -0.647, 1.703);
+    }
+    oColor = vec4(paletteColor * depthLight, min(1.0, filamentBody * opacity * brightness * depthLight));
 }
 )GLSL";
 
@@ -308,6 +373,8 @@ uniform int uPointerFollowMode;
 uniform int uRenderStyle;
 uniform int uParticleStyle;
 uniform int uParticleSimulation;
+uniform int uParticleColorStyle;
+uniform float uTrailLength;
 uniform int uTrailPass;
 uniform float uFlowGroupOffset;
 uniform float uFlowSpacing;
@@ -316,6 +383,20 @@ out float vTrail;
 out vec2 vTrailAxis;
 out float vTrailDepth;
 out float vTrailLine;
+out vec3 vParticleColor;
+
+vec3 particleTint(int style, vec3 seed, float timeValue)
+{
+    if (style == 1)
+        return mix(vec3(0.30, 0.62, 1.0), vec3(0.68, 1.0, 1.0), seed.x);
+    if (style == 2)
+        return mix(vec3(1.0, 0.34, 0.08), vec3(1.0, 0.88, 0.38), seed.y);
+    if (style == 3) {
+        float hue = fract(seed.x * 0.67 + seed.y * 0.33 + timeValue * 0.025);
+        return 0.58 + 0.42 * cos(6.2831853 * (hue + vec3(0.0, 0.3333333, 0.6666667)));
+    }
+    return vec3(1.0);
+}
 
 void laneParameters(int lane, out float laneY, out float phase, out float variant)
 {
@@ -365,9 +446,10 @@ void main() {
 
     float sizeScale = (uParticleStyle == 1) ? 2.2 : (uParticleStyle == 2 ? (0.65 + aSeed.z * 1.8) : 0.8);
     float pointSize = (aSeed.z * ptSizeVar + ptSizeBase) * sizeScale;
-    float trailAge = (uParticleSimulation == 1) ? aTrailAge : 0.0;
+    float trailAge = (uParticleSimulation == 1) ? aTrailAge * uTrailLength : 0.0;
     float time = uTime * flowSpeed - trailAge * 0.42;
     float interactionAge = mix(0.45, 1.0, exp(-trailAge * 1.8));
+    vParticleColor = particleTint(uParticleColorStyle, aSeed, uTime);
 
     // Every particle belongs to one of the active XMB flow lanes.
     int lane = min(totalFlows - 1,
@@ -557,15 +639,17 @@ in float vAlpha;
 in float vTrail;
 in vec2 vTrailAxis;
 in float vTrailDepth;
+in float vTrailLine;
+in vec3 vParticleColor;
 out vec4 oColor;
 uniform float particleOpacity;
+uniform float uTrailIntensity;
 uniform int uTrailPass;
-in float vTrailLine;
 void main() {
     if (uTrailPass == 1) {
-        float lineAlpha = vTrailLine * particleOpacity * 0.55;
+        float lineAlpha = vTrailLine * particleOpacity * 0.55 * uTrailIntensity;
         if (lineAlpha < 0.002) discard;
-        oColor = vec4(vec3(lineAlpha), lineAlpha);
+        oColor = vec4(vParticleColor * lineAlpha, lineAlpha);
         return;
     }
 
@@ -583,24 +667,28 @@ void main() {
     vec2 normalAxis = vec2(-tailAxis.y, tailAxis.x);
     vec2 uv = vec2(dot(centered, tailAxis), dot(centered, normalAxis))
         + vec2(0.5);
-    float head = exp(-dot(vec2((uv.x - 0.16) * 7.0, (uv.y - 0.5) * 10.0),
-                          vec2((uv.x - 0.16) * 7.0, (uv.y - 0.5) * 10.0)));
+    // Keep a tiny forward lead, but overlap the luminous core with the
+    // line-strip trail, whose first vertex is anchored at the sprite center.
+    const float headAnchor = 0.45;
+    float head = exp(-dot(vec2((uv.x - headAnchor) * 7.0, (uv.y - 0.5) * 10.0),
+                          vec2((uv.x - headAnchor) * 7.0, (uv.y - 0.5) * 10.0)));
     float depthShear = vTrailDepth * 0.24 * (1.0 - uv.x);
     float depthCenter = 0.5 + depthShear;
     float depthAmount = abs(vTrailDepth);
     float tailWidth = exp(-abs(uv.y - depthCenter) * mix(18.0, 8.0, depthAmount));
     float tailDecayRate = mix(3.8, 2.0, depthAmount);
-    float tailDecay = uv.x >= 0.16 ? exp(-(uv.x - 0.16) * tailDecayRate) : 0.0;
-    float depthTrace = exp(-dot(vec2((uv.x - 0.30) * 4.5,
+    float tailDecay = uv.x >= headAnchor ? exp(-(uv.x - headAnchor) * tailDecayRate) : 0.0;
+    float depthTrace = exp(-dot(vec2((uv.x - headAnchor) * 4.5,
                                     (uv.y - depthCenter) * 12.0),
-                                vec2((uv.x - 0.30) * 4.5,
+                                vec2((uv.x - headAnchor) * 4.5,
                                     (uv.y - depthCenter) * 12.0)))
         * depthAmount * 0.55;
     float shootingStar = max(head, max(tailWidth * tailDecay * 0.82, depthTrace));
     float sparkle = mix(normalSparkle, shootingStar, vTrail);
     if (sparkle < 0.002) discard;
-    float a = vAlpha * particleOpacity * sparkle;
-    oColor = vec4(vec3(a), 1.0);
+    float trailIntensity = mix(1.0, uTrailIntensity, vTrail);
+    float a = vAlpha * particleOpacity * sparkle * trailIntensity;
+    oColor = vec4(vParticleColor * a, 1.0);
 }
 )GLSL";
 
@@ -693,6 +781,17 @@ public:
         m_splineBackend = src->m_splineBackend;
         m_particleStyle = src->m_particleStyle;
         m_particleSimulation = src->m_particleSimulation;
+        m_trailIntensity = src->m_trailIntensity;
+        m_trailDensity = src->m_trailDensity;
+        m_trailLength = src->m_trailLength;
+        m_particleColorStyle = src->m_particleColorStyle;
+        m_waveColorPalette = src->m_waveColorPalette;
+        m_waveGroupColors = src->m_waveGroupColors;
+        m_linkFlowParticleColors = src->m_linkFlowParticleColors;
+        m_flowColorGradient = src->m_flowColorGradient;
+        m_flowColorSaturation = src->m_flowColorSaturation;
+        m_flowColorBrightness = src->m_flowColorBrightness;
+        m_flowColorAnimation = src->m_flowColorAnimation;
         m_flowGroupOffset = float(src->m_flowGroupOffset);
         m_flowSpacing = float(src->m_flowSpacing);
         m_viewportOriginPx = src->m_viewportOriginPx;
@@ -817,6 +916,17 @@ private:
         }
 
         m_initialized = true;
+        m_particleGpuTimersEnabled = qEnvironmentVariable("XMB_PARTICLE_GPU_TIMERS") == QStringLiteral("1");
+        if (m_particleGpuTimersEnabled)
+        {
+            for (auto &slot : m_particleGpuQueries)
+            {
+                m_gl->glGenQueries(1, &slot.sprite);
+                m_gl->glGenQueries(1, &slot.trail);
+            }
+            m_particleGpuDiagnosticClock.start();
+            qInfo() << "XMB particle GPU timers enabled (set XMB_PARTICLE_GPU_TIMERS=1 before starting plasmashell)";
+        }
         return true;
     }
 
@@ -839,14 +949,20 @@ private:
             return;
         if (m_particleTrailIbo)
             m_gl->glDeleteBuffers(1, &m_particleTrailIbo);
+        if (m_particleTrailVbo)
+            m_gl->glDeleteBuffers(1, &m_particleTrailVbo);
+        if (m_particleTrailVao)
+            m_gl->glDeleteVertexArrays(1, &m_particleTrailVao);
         if (m_particleVbo)
             m_gl->glDeleteBuffers(1, &m_particleVbo);
         if (m_particleVao)
             m_gl->glDeleteVertexArrays(1, &m_particleVao);
-        m_particleTrailIbo = m_particleVbo = m_particleVao = 0;
+        m_particleTrailIbo = m_particleTrailVbo = m_particleTrailVao = 0;
+        m_particleVbo = m_particleVao = 0;
         m_builtParticleCount = 0;
         m_builtParticleBaseCount = 0;
         m_builtParticleSimulation = -1;
+        m_builtTrailDensity = -1.0;
         m_particleTrailIndexCount = 0;
     }
 
@@ -856,6 +972,18 @@ private:
             return;
         cleanupGrid();
         cleanupParticles();
+        if (m_particleGpuTimersEnabled)
+        {
+            for (auto &slot : m_particleGpuQueries)
+            {
+                if (slot.sprite)
+                    m_gl->glDeleteQueries(1, &slot.sprite);
+                if (slot.trail)
+                    m_gl->glDeleteQueries(1, &slot.trail);
+                slot = {};
+            }
+            m_particleGpuTimersEnabled = false;
+        }
         if (m_splineGpu)
         {
             m_splineGpu->cleanup();
@@ -941,51 +1069,25 @@ private:
 
     void ensureParticles()
     {
-        // The configured value is the actual rendered population.
         const int count = std::clamp(m_particleCount, 100, 30000);
-        constexpr int trailSegments = 32;
         const bool volumetric = m_particleSimulation == 1;
-        if (m_particleVao && m_builtParticleBaseCount == count && m_builtParticleSimulation == m_particleSimulation)
+        const double trailDensity = XmbParticles::clampTrailDensity(m_trailDensity);
+        if (m_particleVao && m_builtParticleBaseCount == count
+            && m_builtParticleSimulation == m_particleSimulation
+            && qFuzzyCompare(m_builtTrailDensity, trailDensity))
             return;
         cleanupParticles();
 
-        std::vector<float> seeds;
-        seeds.reserve(size_t(count) * (volumetric ? 34u : 5u));
-        std::vector<quint32> trailIndices;
-        QRandomGenerator rng(0x584D4236u);
-        for (int i = 0; i < count; ++i)
-        {
-            const float a = float(rng.generateDouble());
-            const float b = float(rng.generateDouble());
-            const float c = std::pow(float(rng.generateDouble()), 8.f) + 0.1f;
-            const bool hasTrail = volumetric && (i % 200 == 0);
-            const int segments = hasTrail ? trailSegments : 1;
-            const quint32 firstVertex = quint32(seeds.size() / 5u);
-            for (int segment = 0; segment < segments; ++segment)
-            {
-                seeds.push_back(a);
-                seeds.push_back(b);
-                seeds.push_back(c);
-                seeds.push_back(segments > 1
-                                    ? float(segment) / float(segments - 1)
-                                    : 0.0f);
-                seeds.push_back(hasTrail ? 1.0f : 0.0f);
-            }
-            if (hasTrail)
-            {
-                for (int segment = 0; segment < segments; ++segment)
-                {
-                    trailIndices.push_back(firstVertex + quint32(segment));
-                }
-                trailIndices.push_back(std::numeric_limits<quint32>::max());
-            }
-        }
+        const XmbParticles::ParticleData data =
+            XmbParticles::build(count, volumetric, trailDensity);
 
         m_gl->glGenVertexArrays(1, &m_particleVao);
         m_gl->glGenBuffers(1, &m_particleVbo);
         m_gl->glBindVertexArray(m_particleVao);
         m_gl->glBindBuffer(GL_ARRAY_BUFFER, m_particleVbo);
-        m_gl->glBufferData(GL_ARRAY_BUFFER, GLsizeiptr(seeds.size() * sizeof(float)), seeds.data(), GL_STATIC_DRAW);
+        m_gl->glBufferData(GL_ARRAY_BUFFER,
+                           GLsizeiptr(data.spriteVertices.size() * sizeof(float)),
+                           data.spriteVertices.data(), GL_STATIC_DRAW);
         m_gl->glEnableVertexAttribArray(0);
         m_gl->glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 5 * sizeof(float), nullptr);
         m_gl->glEnableVertexAttribArray(1);
@@ -994,19 +1096,39 @@ private:
         m_gl->glEnableVertexAttribArray(2);
         m_gl->glVertexAttribPointer(2, 1, GL_FLOAT, GL_FALSE, 5 * sizeof(float),
                                     reinterpret_cast<const void *>(4 * sizeof(float)));
-        if (!trailIndices.empty())
+        m_gl->glBindVertexArray(0);
+
+        m_particleTrailIndexCount = 0;
+        if (!data.trailIndices.empty())
         {
+            m_gl->glGenVertexArrays(1, &m_particleTrailVao);
+            m_gl->glGenBuffers(1, &m_particleTrailVbo);
             m_gl->glGenBuffers(1, &m_particleTrailIbo);
+            m_gl->glBindVertexArray(m_particleTrailVao);
+            m_gl->glBindBuffer(GL_ARRAY_BUFFER, m_particleTrailVbo);
+            m_gl->glBufferData(GL_ARRAY_BUFFER,
+                               GLsizeiptr(data.trailVertices.size() * sizeof(float)),
+                               data.trailVertices.data(), GL_STATIC_DRAW);
+            m_gl->glEnableVertexAttribArray(0);
+            m_gl->glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 5 * sizeof(float), nullptr);
+            m_gl->glEnableVertexAttribArray(1);
+            m_gl->glVertexAttribPointer(1, 1, GL_FLOAT, GL_FALSE, 5 * sizeof(float),
+                                        reinterpret_cast<const void *>(3 * sizeof(float)));
+            m_gl->glEnableVertexAttribArray(2);
+            m_gl->glVertexAttribPointer(2, 1, GL_FLOAT, GL_FALSE, 5 * sizeof(float),
+                                        reinterpret_cast<const void *>(4 * sizeof(float)));
             m_gl->glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_particleTrailIbo);
             m_gl->glBufferData(GL_ELEMENT_ARRAY_BUFFER,
-                               GLsizeiptr(trailIndices.size() * sizeof(quint32)),
-                               trailIndices.data(), GL_STATIC_DRAW);
-            m_particleTrailIndexCount = GLsizei(trailIndices.size());
+                               GLsizeiptr(data.trailIndices.size() * sizeof(std::uint32_t)),
+                               data.trailIndices.data(), GL_STATIC_DRAW);
+            m_gl->glBindVertexArray(0);
+            m_particleTrailIndexCount = GLsizei(data.trailIndices.size());
         }
-        m_gl->glBindVertexArray(0);
-        m_builtParticleCount = int(seeds.size() / 5u);
+
+        m_builtParticleCount = count;
         m_builtParticleBaseCount = count;
         m_builtParticleSimulation = m_particleSimulation;
+        m_builtTrailDensity = trailDensity;
     }
 
     void generateSplineTexture()
@@ -1080,6 +1202,13 @@ private:
         m_waveProgram.setUniformValue("brightness", 1.0f);
         m_waveProgram.setUniformValue("fresnelPower", 4.0f);
         m_waveProgram.setUniformValue("fresnelScale", m_renderStyle == 1 ? 0.72f : 0.5f);
+        m_waveProgram.setUniformValue("uWaveColorPalette", m_waveColorPalette);
+        m_waveProgram.setUniformValue("uWaveGroupColors", m_waveGroupColors && m_waveColorPalette != 0);
+        m_waveProgram.setUniformValue("uFlowColorGradient", float(m_flowColorGradient));
+        m_waveProgram.setUniformValue("uFlowColorSaturation", float(m_flowColorSaturation));
+        m_waveProgram.setUniformValue("uFlowColorBrightness", float(m_flowColorBrightness));
+        m_waveProgram.setUniformValue("uFlowColorAnimation", m_flowColorAnimation);
+        m_waveProgram.setUniformValue("uFlowColorAnimationTime", float(m_waveTime));
         m_waveProgram.setUniformValue("uPointer", QVector2D(float(m_pointer.x()), float(m_pointer.y())));
         m_waveProgram.setUniformValue("uFlow", m_flow);
         m_waveProgram.setUniformValue("uViewport", QVector2D(float(m_viewportLogical.width()), float(m_viewportLogical.height())));
@@ -1135,6 +1264,7 @@ private:
         // Upper section. Multiple flows are distributed around the upper third.
         for (int i = 0; i < upperCount; ++i)
         {
+            m_waveProgram.setUniformValue("uWaveGroup", 0);
             const float centered = (upperCount > 1)
                                        ? (float(i) / float(upperCount - 1) - 0.5f)
                                        : 0.0f;
@@ -1149,6 +1279,7 @@ private:
         // Center section. Values are symmetric around the visual center.
         for (int i = 0; i < centerCount; ++i)
         {
+            m_waveProgram.setUniformValue("uWaveGroup", 1);
             const float centered = (centerCount > 1)
                                        ? (float(i) / float(centerCount - 1) - 0.5f)
                                        : 0.0f;
@@ -1163,6 +1294,7 @@ private:
         // Lower section. Symmetric to the upper section.
         for (int i = 0; i < lowerCount; ++i)
         {
+            m_waveProgram.setUniformValue("uWaveGroup", 2);
             const float centered = (lowerCount > 1)
                                        ? (float(i) / float(lowerCount - 1) - 0.5f)
                                        : 0.0f;
@@ -1176,6 +1308,80 @@ private:
 
         m_gl->glBindVertexArray(0);
         m_waveProgram.release();
+    }
+
+    struct ParticleGpuQuerySlot
+    {
+        GLuint sprite = 0;
+        GLuint trail = 0;
+        bool spritePending = false;
+        bool trailPending = false;
+    };
+
+    int acquireParticleGpuQuerySlot()
+    {
+        for (int attempt = 0; attempt < int(m_particleGpuQueries.size()); ++attempt)
+        {
+            const int index = (m_particleGpuQueryCursor + attempt)
+                % int(m_particleGpuQueries.size());
+            const auto &slot = m_particleGpuQueries[std::size_t(index)];
+            if (!slot.spritePending && !slot.trailPending)
+            {
+                m_particleGpuQueryCursor = (index + 1) % int(m_particleGpuQueries.size());
+                return index;
+            }
+        }
+        return -1;
+    }
+
+    void pollParticleGpuQueries()
+    {
+        if (!m_particleGpuTimersEnabled)
+            return;
+
+        for (auto &slot : m_particleGpuQueries)
+        {
+            if (slot.spritePending)
+            {
+                GLuint available = GL_FALSE;
+                m_gl->glGetQueryObjectuiv(slot.sprite, GL_QUERY_RESULT_AVAILABLE, &available);
+                if (available == GL_TRUE)
+                {
+                    GLuint64 elapsedNs = 0;
+                    m_gl->glGetQueryObjectui64v(slot.sprite, GL_QUERY_RESULT, &elapsedNs);
+                    m_particleSpriteGpuNs += elapsedNs;
+                    ++m_particleSpriteGpuSamples;
+                    slot.spritePending = false;
+                }
+            }
+            if (slot.trailPending)
+            {
+                GLuint available = GL_FALSE;
+                m_gl->glGetQueryObjectuiv(slot.trail, GL_QUERY_RESULT_AVAILABLE, &available);
+                if (available == GL_TRUE)
+                {
+                    GLuint64 elapsedNs = 0;
+                    m_gl->glGetQueryObjectui64v(slot.trail, GL_QUERY_RESULT, &elapsedNs);
+                    m_particleTrailGpuNs += elapsedNs;
+                    ++m_particleTrailGpuSamples;
+                    slot.trailPending = false;
+                }
+            }
+        }
+
+        if (m_particleGpuDiagnosticClock.elapsed() >= 1000)
+        {
+            const double spriteMs = m_particleSpriteGpuSamples
+                ? double(m_particleSpriteGpuNs) / double(m_particleSpriteGpuSamples) / 1.0e6 : 0.0;
+            const double trailMs = m_particleTrailGpuSamples
+                ? double(m_particleTrailGpuNs) / double(m_particleTrailGpuSamples) / 1.0e6 : 0.0;
+            qInfo().nospace() << "XMB particle GPU avg ms/output: sprites=" << spriteMs
+                              << " (" << m_particleSpriteGpuSamples << " samples), trails="
+                              << trailMs << " (" << m_particleTrailGpuSamples << " samples)";
+            m_particleSpriteGpuNs = m_particleTrailGpuNs = 0;
+            m_particleSpriteGpuSamples = m_particleTrailGpuSamples = 0;
+            m_particleGpuDiagnosticClock.restart();
+        }
     }
 
     void renderParticles()
@@ -1202,6 +1408,11 @@ private:
         m_particleProgram.setUniformValue("uRenderStyle", m_renderStyle);
         m_particleProgram.setUniformValue("uParticleStyle", m_particleStyle);
         m_particleProgram.setUniformValue("uParticleSimulation", m_particleSimulation);
+        const int effectiveParticlePalette = m_linkFlowParticleColors
+            ? flowParticlePalette(m_waveColorPalette) : m_particleColorStyle;
+        m_particleProgram.setUniformValue("uParticleColorStyle", effectiveParticlePalette);
+        m_particleProgram.setUniformValue("uTrailIntensity", float(m_trailIntensity));
+        m_particleProgram.setUniformValue("uTrailLength", float(m_trailLength));
         m_particleProgram.setUniformValue("uTrailPass", 0);
         m_particleProgram.setUniformValue("uSafeRect", QVector4D(0.f, 0.f, 0.f, 0.f));
         m_particleProgram.setUniformValue("uProtected", 0.f);
@@ -1218,8 +1429,21 @@ private:
         m_particleProgram.setUniformValue("uViewportSizePx", QVector2D(m_viewportSizePx.width(), m_viewportSizePx.height()));
         m_particleProgram.setUniformValue("uVirtualSizePx", QVector2D(m_virtualSizePx.width(), m_virtualSizePx.height()));
         m_particleProgram.setUniformValue("uReferenceSizePx", QVector2D(m_referenceSizePx.width(), m_referenceSizePx.height()));
+
+        if (m_particleGpuTimersEnabled)
+            pollParticleGpuQueries();
+        const int queryIndex = m_particleGpuTimersEnabled ? acquireParticleGpuQuerySlot() : -1;
+        auto *querySlot = queryIndex >= 0
+            ? &m_particleGpuQueries[std::size_t(queryIndex)] : nullptr;
+        if (querySlot)
+            m_gl->glBeginQuery(GL_TIME_ELAPSED, querySlot->sprite);
         m_gl->glBindVertexArray(m_particleVao);
         m_gl->glDrawArrays(GL_POINTS, 0, m_builtParticleCount);
+        if (querySlot)
+        {
+            m_gl->glEndQuery(GL_TIME_ELAPSED);
+            querySlot->spritePending = true;
+        }
 
         if (m_particleSimulation == 1 && m_particleTrailIndexCount > 0)
         {
@@ -1227,12 +1451,22 @@ private:
             m_gl->glEnable(GL_PRIMITIVE_RESTART);
             m_gl->glPrimitiveRestartIndex(std::numeric_limits<GLuint>::max());
             m_gl->glLineWidth(2.0f);
+            if (querySlot)
+                m_gl->glBeginQuery(GL_TIME_ELAPSED, querySlot->trail);
+            m_gl->glBindVertexArray(m_particleTrailVao);
             m_gl->glDrawElements(GL_LINE_STRIP, m_particleTrailIndexCount,
                                  GL_UNSIGNED_INT, nullptr);
+            if (querySlot)
+            {
+                m_gl->glEndQuery(GL_TIME_ELAPSED);
+                querySlot->trailPending = true;
+            }
             m_gl->glDisable(GL_PRIMITIVE_RESTART);
         }
         m_gl->glBindVertexArray(0);
         m_particleProgram.release();
+        if (m_particleGpuTimersEnabled)
+            pollParticleGpuQueries();
     }
 
 private:
@@ -1259,11 +1493,22 @@ private:
 
     GLuint m_particleVao = 0;
     GLuint m_particleVbo = 0;
+    GLuint m_particleTrailVao = 0;
+    GLuint m_particleTrailVbo = 0;
     GLuint m_particleTrailIbo = 0;
     int m_builtParticleCount = 0;
     int m_builtParticleBaseCount = 0;
     int m_builtParticleSimulation = -1;
+    double m_builtTrailDensity = -1.0;
     GLsizei m_particleTrailIndexCount = 0;
+    std::array<ParticleGpuQuerySlot, 3> m_particleGpuQueries{};
+    int m_particleGpuQueryCursor = 0;
+    bool m_particleGpuTimersEnabled = false;
+    QElapsedTimer m_particleGpuDiagnosticClock;
+    quint64 m_particleSpriteGpuNs = 0;
+    quint64 m_particleTrailGpuNs = 0;
+    quint64 m_particleSpriteGpuSamples = 0;
+    quint64 m_particleTrailGpuSamples = 0;
 
     int m_quality = 2;
     int m_meshResolution = 180;
@@ -1298,6 +1543,17 @@ private:
     int m_splineBackend = 1;
     int m_particleStyle = 0;
     int m_particleSimulation = 0;
+    qreal m_trailIntensity = 1.0;
+    qreal m_trailDensity = 1.0;
+    qreal m_trailLength = 1.0;
+    int m_particleColorStyle = 0;
+    int m_waveColorPalette = 0;
+    bool m_waveGroupColors = false;
+    bool m_linkFlowParticleColors = false;
+    qreal m_flowColorGradient = 0.0;
+    qreal m_flowColorSaturation = 1.0;
+    qreal m_flowColorBrightness = 1.0;
+    bool m_flowColorAnimation = false;
     float m_flowGroupOffset = 1.28f;
     float m_flowSpacing = 0.68f;
 };
@@ -1964,6 +2220,111 @@ void XmbRendererItem::setParticleSimulation(int value)
     emit particleSimulationChanged();
     update();
 }
+
+void XmbRendererItem::setTrailIntensity(qreal value)
+{
+    value = std::clamp<qreal>(value, 0.0, 2.0);
+    if (qFuzzyCompare(m_trailIntensity, value))
+        return;
+    m_trailIntensity = value;
+    emit trailIntensityChanged();
+    update();
+}
+
+void XmbRendererItem::setTrailDensity(qreal value)
+{
+    value = XmbParticles::clampTrailDensity(double(value));
+    if (qFuzzyCompare(m_trailDensity, value))
+        return;
+    m_trailDensity = value;
+    emit trailDensityChanged();
+    update();
+}
+
+void XmbRendererItem::setTrailLength(qreal value)
+{
+    value = std::clamp<qreal>(value, 0.25, 2.0);
+    if (qFuzzyCompare(m_trailLength, value))
+        return;
+    m_trailLength = value;
+    emit trailLengthChanged();
+    update();
+}
+
+void XmbRendererItem::setParticleColorStyle(int value)
+{
+    value = std::clamp(value, 0, 3);
+    if (m_particleColorStyle == value)
+        return;
+    m_particleColorStyle = value;
+    emit particleColorStyleChanged();
+    update();
+}
+
+void XmbRendererItem::setWaveColorPalette(int value)
+{
+    value = std::clamp(value, 0, 4);
+    if (m_waveColorPalette == value)
+        return;
+    m_waveColorPalette = value;
+    emit waveColorPaletteChanged();
+    update();
+}
+
+void XmbRendererItem::setWaveGroupColors(bool value)
+{
+    if (m_waveGroupColors == value)
+        return;
+    m_waveGroupColors = value;
+    emit waveGroupColorsChanged();
+    update();
+}
+
+void XmbRendererItem::setLinkFlowParticleColors(bool value)
+{
+    if (m_linkFlowParticleColors == value)
+        return;
+    m_linkFlowParticleColors = value;
+    emit linkFlowParticleColorsChanged();
+    update();
+}
+
+void XmbRendererItem::setFlowColorGradient(qreal value)
+{
+    value = std::clamp(value, 0.0, 1.0);
+    if (qFuzzyCompare(m_flowColorGradient + 1.0, value + 1.0)) return;
+    m_flowColorGradient = value;
+    emit flowColorGradientChanged();
+    update();
+}
+
+void XmbRendererItem::setFlowColorSaturation(qreal value)
+{
+    value = std::clamp(value, 0.5, 1.5);
+    if (qFuzzyCompare(m_flowColorSaturation, value)) return;
+    m_flowColorSaturation = value;
+    emit flowColorSaturationChanged();
+    update();
+}
+
+void XmbRendererItem::setFlowColorBrightness(qreal value)
+{
+    value = std::clamp(value, 0.5, 1.5);
+    if (qFuzzyCompare(m_flowColorBrightness, value)) return;
+    m_flowColorBrightness = value;
+    emit flowColorBrightnessChanged();
+    update();
+}
+
+void XmbRendererItem::setFlowColorAnimation(bool value)
+{
+    if (m_flowColorAnimation == value)
+        return;
+    m_flowColorAnimation = value;
+    emit flowColorAnimationChanged();
+    update();
+}
+
 void XmbRendererItem::setPauseWhenHidden(bool value)
 {
     if (m_pauseWhenHidden == value)

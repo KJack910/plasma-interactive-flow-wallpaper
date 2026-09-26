@@ -16,6 +16,14 @@ Semantic Versioning.
 - Unified hidden and covered-output pausing into one Energy saving setting.
 - Removed zoom-derived overscan-off scissoring so disabled overscan still fills each output and clips only at the framebuffer boundary.
 - Clamped sub-1 base zoom to 1.0 while overscan is disabled, preventing a centered virtual-desktop island from being mistaken for incomplete output rendering.
+- Bring the particle pulse closer to its trail attachment point by sharing one head/tail anchor in the sprite shader.
+- Separate sprite and trail vertex buffers so the sprite pass submits only the configured particle population; retain the existing trail geometry by default.
+- Add opt-in asynchronous GPU timing for sprite and trail passes via `XMB_PARTICLE_GPU_TIMERS=1`.
+- Expose trail intensity, density and length plus particle color palettes, with neutral defaults matching the existing appearance.
+- Add independent flow palettes and optional upper/center/lower color accents with opt-in mapping from flow palettes to particle palettes.
+- Add flow-only highlight, saturation and brightness controls plus an optional 60-second hue cycle; all defaults preserve the existing appearance.
+- Add Custom, Original, Aurora, Ice, Sunset and Neon color presets that change only color-related settings and remain editable.
+- Keep unproven shader simplifications out; profile before changing particle equations.
 - Rebuilt the Italian catalog during installation and removed absolute local paths from the translation template.
 
 ## [1.1.0] - 2026-09-20
