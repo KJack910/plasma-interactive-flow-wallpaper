@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: plasma-interactive-flow-wallpaper 1.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-09-27 01:56+0200\n"
+"POT-Creation-Date: 2026-09-27 02:23+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -17,386 +17,384 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: package/contents/ui/config.qml:262
+#: package/contents/ui/config.qml:269
 msgid "XMB Interactive Flow"
 msgstr ""
 
-#: package/contents/ui/config.qml:272
+#: package/contents/ui/config.qml:279
 #, javascript-format
 msgid "CPU: %1%"
 msgstr ""
 
-#: package/contents/ui/config.qml:276
+#: package/contents/ui/config.qml:283
 #, javascript-format
 msgid "GPU: %1%"
 msgstr ""
 
-#: package/contents/ui/config.qml:285
-msgid "Pointer following:"
-msgstr ""
-
-#: package/contents/ui/config.qml:286
-msgid "Disabled"
-msgstr ""
-
-#: package/contents/ui/config.qml:286
-msgid "Interaction only"
-msgstr ""
-
-#: package/contents/ui/config.qml:286
-msgid "Global flow + interaction"
-msgstr ""
-
-#: package/contents/ui/config.qml:294
+#: package/contents/ui/config.qml:292
 msgid "Particle profile:"
 msgstr ""
 
-#: package/contents/ui/config.qml:295
+#: package/contents/ui/config.qml:293
 msgid "Small"
 msgstr ""
 
-#: package/contents/ui/config.qml:295
+#: package/contents/ui/config.qml:293
 msgid "Large"
 msgstr ""
 
-#: package/contents/ui/config.qml:295
+#: package/contents/ui/config.qml:293
 msgid "Mixed"
 msgstr ""
 
-#: package/contents/ui/config.qml:300
+#: package/contents/ui/config.qml:298
 msgid "Particle simulation:"
 msgstr ""
 
-#: package/contents/ui/config.qml:301
+#: package/contents/ui/config.qml:299
 msgid "Pseudo-2D"
 msgstr ""
 
-#: package/contents/ui/config.qml:301
+#: package/contents/ui/config.qml:299
 msgid "Volumetric 3D"
 msgstr ""
 
-#: package/contents/ui/config.qml:306
+#: package/contents/ui/config.qml:304
 msgid "Color aesthetic:"
 msgstr ""
 
-#: package/contents/ui/config.qml:307 package/contents/ui/config.qml:319
-#: package/contents/ui/config.qml:353
+#: package/contents/ui/config.qml:305 package/contents/ui/config.qml:317
+#: package/contents/ui/config.qml:351
 msgid "Custom"
 msgstr ""
 
-#: package/contents/ui/config.qml:307 package/contents/ui/config.qml:319
-#: package/contents/ui/config.qml:353 package/contents/ui/config.qml:498
+#: package/contents/ui/config.qml:305 package/contents/ui/config.qml:317
+#: package/contents/ui/config.qml:351 package/contents/ui/config.qml:496
 msgid "Original"
 msgstr ""
 
-#: package/contents/ui/config.qml:307 package/contents/ui/config.qml:353
+#: package/contents/ui/config.qml:305 package/contents/ui/config.qml:351
 msgid "Aurora"
 msgstr ""
 
-#: package/contents/ui/config.qml:307 package/contents/ui/config.qml:353
+#: package/contents/ui/config.qml:305 package/contents/ui/config.qml:351
 msgid "Ice"
 msgstr ""
 
-#: package/contents/ui/config.qml:307 package/contents/ui/config.qml:353
+#: package/contents/ui/config.qml:305 package/contents/ui/config.qml:351
 msgid "Sunset"
 msgstr ""
 
-#: package/contents/ui/config.qml:307 package/contents/ui/config.qml:353
+#: package/contents/ui/config.qml:305 package/contents/ui/config.qml:351
 msgid "Neon"
 msgstr ""
 
-#: package/contents/ui/config.qml:313
+#: package/contents/ui/config.qml:311
 msgid ""
 "Presets coordinate flow and particle color options only. After applying one, "
 "edit any color control to switch to Custom; choosing Custom keeps the "
 "current colors."
 msgstr ""
 
-#: package/contents/ui/config.qml:318
+#: package/contents/ui/config.qml:316
 msgid "Particle colors:"
 msgstr ""
 
-#: package/contents/ui/config.qml:319
+#: package/contents/ui/config.qml:317
 msgid "Cool"
 msgstr ""
 
-#: package/contents/ui/config.qml:319
+#: package/contents/ui/config.qml:317
 msgid "Warm"
 msgstr ""
 
-#: package/contents/ui/config.qml:319
+#: package/contents/ui/config.qml:317
 msgid "Rainbow"
 msgstr ""
 
-#: package/contents/ui/config.qml:330
+#: package/contents/ui/config.qml:328
 msgid "Particle core color:"
 msgstr ""
 
-#: package/contents/ui/config.qml:337
+#: package/contents/ui/config.qml:335
 msgid "Particle trail color:"
 msgstr ""
 
-#: package/contents/ui/config.qml:346
+#: package/contents/ui/config.qml:344
 msgid ""
 "Particle colors follow the selected flow palette while linking is enabled."
 msgstr ""
 
-#: package/contents/ui/config.qml:347
+#: package/contents/ui/config.qml:345
 msgid ""
 "On first use, Custom copies a representative of the current palette; later "
 "visits restore saved hex colors. Core applies in both simulations; trail "
 "color is used in volumetric 3D."
 msgstr ""
 
-#: package/contents/ui/config.qml:352
+#: package/contents/ui/config.qml:350
 msgid "Wave colors:"
 msgstr ""
 
-#: package/contents/ui/config.qml:364
+#: package/contents/ui/config.qml:362
 msgid "Upper flow color:"
 msgstr ""
 
-#: package/contents/ui/config.qml:371
+#: package/contents/ui/config.qml:369
 msgid "Center flow color:"
 msgstr ""
 
-#: package/contents/ui/config.qml:378
+#: package/contents/ui/config.qml:376
 msgid "Lower flow color:"
 msgstr ""
 
-#: package/contents/ui/config.qml:386
+#: package/contents/ui/config.qml:384
 msgid ""
 "Custom colors are copied from the current palette on first use. Upper, "
 "center and lower colors are saved independently; editing one swatch selects "
 "Custom and preserves the others."
 msgstr ""
 
-#: package/contents/ui/config.qml:391
+#: package/contents/ui/config.qml:389
 msgid "Flow band colors:"
 msgstr ""
 
-#: package/contents/ui/config.qml:392
+#: package/contents/ui/config.qml:390
 msgid "Distinct upper, center and lower flow accents"
 msgstr ""
 
-#: package/contents/ui/config.qml:399
+#: package/contents/ui/config.qml:397
 msgid ""
 "For curated palettes, distinct upper, center and lower flow accents are "
 "optional. Custom always uses its three saved colors independently."
 msgstr ""
 
-#: package/contents/ui/config.qml:404
+#: package/contents/ui/config.qml:402
 msgid "Particle palette link:"
 msgstr ""
 
-#: package/contents/ui/config.qml:405
+#: package/contents/ui/config.qml:403
 msgid "Link particle colors to the flow palette"
 msgstr ""
 
-#: package/contents/ui/config.qml:411
+#: package/contents/ui/config.qml:409
 msgid ""
 "Maps Aurora/Ice to Cool, Sunset to Warm and Neon to Rainbow. For Custom, "
 "center flow color feeds particle core and lower flow color feeds trail. "
 "Turning linking off restores the saved particle palette."
 msgstr ""
 
-#: package/contents/ui/config.qml:416
+#: package/contents/ui/config.qml:414
 msgid "Flow highlight:"
 msgstr ""
 
-#: package/contents/ui/config.qml:426
+#: package/contents/ui/config.qml:424
 msgid "Wave color saturation:"
 msgstr ""
 
-#: package/contents/ui/config.qml:436
+#: package/contents/ui/config.qml:434
 msgid "Wave color brightness:"
 msgstr ""
 
-#: package/contents/ui/config.qml:446
+#: package/contents/ui/config.qml:444
 msgid "Flow color animation:"
 msgstr ""
 
-#: package/contents/ui/config.qml:447
+#: package/contents/ui/config.qml:445
 msgid "Slowly cycle flow hues (60-second loop; Original stays white)"
 msgstr ""
 
-#: package/contents/ui/config.qml:453
+#: package/contents/ui/config.qml:451
 msgid ""
 "These optional controls affect wave/flow colors only. Defaults preserve the "
 "current appearance; highlight follows filament intensity. They do not affect "
 "particles, background brightness or opacity."
 msgstr ""
 
-#: package/contents/ui/config.qml:458
+#: package/contents/ui/config.qml:456
 msgid "Trail intensity:"
 msgstr ""
 
-#: package/contents/ui/config.qml:469
+#: package/contents/ui/config.qml:467
 msgid "Trail density:"
 msgstr ""
 
-#: package/contents/ui/config.qml:480
+#: package/contents/ui/config.qml:478
 msgid "Trail length:"
 msgstr ""
 
-#: package/contents/ui/config.qml:492
+#: package/contents/ui/config.qml:490
 msgid ""
 "Trail controls affect volumetric 3D mode; color applies to both simulations."
 msgstr ""
 
-#: package/contents/ui/config.qml:497
+#: package/contents/ui/config.qml:495
 msgid "Rendering structure:"
 msgstr ""
 
-#: package/contents/ui/config.qml:498
+#: package/contents/ui/config.qml:496
 msgid "Altered"
 msgstr ""
 
-#: package/contents/ui/config.qml:504
+#: package/contents/ui/config.qml:502
 msgid "Interaction X/Y signs:"
 msgstr ""
 
-#: package/contents/ui/config.qml:514
+#: package/contents/ui/config.qml:512
 msgid "Spline calculation:"
 msgstr ""
 
-#: package/contents/ui/config.qml:515
+#: package/contents/ui/config.qml:513
 msgid "CPU"
 msgstr ""
 
-#: package/contents/ui/config.qml:515
+#: package/contents/ui/config.qml:513
 msgid "GPU (automatic CPU fallback)"
 msgstr ""
 
-#: package/contents/ui/config.qml:524
+#: package/contents/ui/config.qml:522
 msgid "Mesh quality:"
 msgstr ""
 
-#: package/contents/ui/config.qml:525
+#: package/contents/ui/config.qml:523
 msgid "Soft (96)"
 msgstr ""
 
-#: package/contents/ui/config.qml:525
+#: package/contents/ui/config.qml:523
 msgid "Crisp (140)"
 msgstr ""
 
-#: package/contents/ui/config.qml:525
+#: package/contents/ui/config.qml:523
 msgid "Velvet (180)"
 msgstr ""
 
-#: package/contents/ui/config.qml:525
+#: package/contents/ui/config.qml:523
 msgid "PS3 nostalgia (220)"
 msgstr ""
 
-#: package/contents/ui/config.qml:525
+#: package/contents/ui/config.qml:523
 msgid "Creamy (320)"
 msgstr ""
 
-#: package/contents/ui/config.qml:525
+#: package/contents/ui/config.qml:523
 msgid "Definitely too much (440 × 320)"
 msgstr ""
 
-#: package/contents/ui/config.qml:525
+#: package/contents/ui/config.qml:523
 msgid "The GPU is crying (560 × 384)"
 msgstr ""
 
-#: package/contents/ui/config.qml:525
+#: package/contents/ui/config.qml:523
 msgid "Cosmically irresponsible (720 × 480)"
 msgstr ""
 
-#: package/contents/ui/config.qml:534
+#: package/contents/ui/config.qml:532
 msgid "Target FPS:"
 msgstr ""
 
-#: package/contents/ui/config.qml:545
+#: package/contents/ui/config.qml:543
 msgid "Particles:"
 msgstr ""
 
-#: package/contents/ui/config.qml:556
+#: package/contents/ui/config.qml:554
 msgid "Wave speed:"
 msgstr ""
 
-#: package/contents/ui/config.qml:571
+#: package/contents/ui/config.qml:569
 msgid "Particle speed:"
 msgstr ""
 
-#: package/contents/ui/config.qml:586
+#: package/contents/ui/config.qml:584
 msgid "Mouse strength:"
 msgstr ""
 
-#: package/contents/ui/config.qml:601
+#: package/contents/ui/config.qml:599
 msgid "Interaction radius:"
 msgstr ""
 
-#: package/contents/ui/config.qml:615
+#: package/contents/ui/config.qml:613
 msgid "Brightness:"
 msgstr ""
 
-#: package/contents/ui/config.qml:630
+#: package/contents/ui/config.qml:628
 msgid "Base zoom:"
 msgstr ""
 
-#: package/contents/ui/config.qml:645
+#: package/contents/ui/config.qml:643
 msgid "Wheel sensitivity:"
 msgstr ""
 
-#: package/contents/ui/config.qml:660
+#: package/contents/ui/config.qml:658
 msgid "Flow group separation:"
 msgstr ""
 
-#: package/contents/ui/config.qml:671
+#: package/contents/ui/config.qml:669
 msgid "Internal flow separation:"
 msgstr ""
 
-#: package/contents/ui/config.qml:682
+#: package/contents/ui/config.qml:680
 msgid "Upper flows:"
 msgstr ""
 
-#: package/contents/ui/config.qml:693
+#: package/contents/ui/config.qml:691
 msgid "Center flows:"
 msgstr ""
 
-#: package/contents/ui/config.qml:704
+#: package/contents/ui/config.qml:702
 msgid "Lower flows:"
 msgstr ""
 
-#: package/contents/ui/config.qml:715
+#: package/contents/ui/config.qml:713
 msgid "Multiscreen:"
 msgstr ""
 
-#: package/contents/ui/config.qml:716
+#: package/contents/ui/config.qml:714
 msgid "Use one virtual surface across all monitors"
 msgstr ""
 
-#: package/contents/ui/config.qml:725
-msgid "Interaction:"
+#: package/contents/ui/config.qml:723
+msgid "Mouse hover:"
 msgstr ""
 
-#: package/contents/ui/config.qml:726
-msgid ""
-"Mouse hover + click + wheel zoom; Shift+wheel moves the view without "
-"changing zoom"
+#: package/contents/ui/config.qml:724
+msgid "Deform flows and particles while the pointer is over the wallpaper"
 msgstr ""
 
-#: package/contents/ui/config.qml:735
+#: package/contents/ui/config.qml:733
+msgid "Mouse click:"
+msgstr ""
+
+#: package/contents/ui/config.qml:734
+msgid "Suspend the hover effect while the left button is held"
+msgstr ""
+
+#: package/contents/ui/config.qml:743
+msgid "Mouse wheel:"
+msgstr ""
+
+#: package/contents/ui/config.qml:744
+msgid "Enable wheel zoom and Shift+wheel panning"
+msgstr ""
+
+#: package/contents/ui/config.qml:753
 msgid "Energy saving:"
 msgstr ""
 
-#: package/contents/ui/config.qml:736
+#: package/contents/ui/config.qml:754
 msgid ""
 "Pause automatically when the wallpaper is hidden or an output is fully "
 "covered"
 msgstr ""
 
-#: package/contents/ui/config.qml:744
+#: package/contents/ui/config.qml:762
 msgid "Rendering:"
 msgstr ""
 
-#: package/contents/ui/config.qml:745
+#: package/contents/ui/config.qml:763
 msgid "Completely pause the wallpaper and GPU rendering (disable to resume)"
 msgstr ""
 
-#: package/contents/ui/config.qml:758
+#: package/contents/ui/config.qml:776
 msgid ""
 "The Ultra preset uses the v24 220×220 mesh with 32-bit indices. Left-click "
 "gradually attenuates the deformation; after release, the effect returns "

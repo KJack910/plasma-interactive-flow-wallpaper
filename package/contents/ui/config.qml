@@ -196,8 +196,9 @@ Item {
     property int cfg_lowerFlowCount: wallpaperConfiguration ? (wallpaperConfiguration.lowerFlowCount ?? 1) : 1
     property bool cfg_linkAcrossScreens: wallpaperConfiguration ? (wallpaperConfiguration.linkAcrossScreens ?? false) : false
     property bool cfg_multiscreenDebug: wallpaperConfiguration ? (wallpaperConfiguration.multiscreenDebug ?? false) : false
-    property bool cfg_interactionEnabled: wallpaperConfiguration ? (wallpaperConfiguration.interactionEnabled ?? true) : true
-    property int cfg_pointerFollowMode: wallpaperConfiguration ? (wallpaperConfiguration.pointerFollowMode ?? 1) : 1
+    property bool cfg_mouseHoverEnabled: wallpaperConfiguration ? (wallpaperConfiguration.mouseHoverEnabled ?? true) : true
+    property bool cfg_mouseClickEnabled: wallpaperConfiguration ? (wallpaperConfiguration.mouseClickEnabled ?? true) : true
+    property bool cfg_mouseWheelEnabled: wallpaperConfiguration ? (wallpaperConfiguration.mouseWheelEnabled ?? true) : true
     property int cfg_interactionDirection: wallpaperConfiguration ? (wallpaperConfiguration.interactionDirection ?? 0) : 0
     property int cfg_splineBackend: wallpaperConfiguration ? (wallpaperConfiguration.splineBackend ?? 1) : 1
     property int cfg_renderStyle: wallpaperConfiguration ? (wallpaperConfiguration.renderStyle ?? 0) : 0
@@ -287,15 +288,6 @@ Item {
         Kirigami.FormLayout {
             Layout.fillWidth: true
 
-            ComboBox {
-                Kirigami.FormData.label: i18n("Pointer following:")
-                model: [i18n("Disabled"), i18n("Interaction only"), i18n("Global flow + interaction")]
-                currentIndex: root.cfg_pointerFollowMode
-                onActivated: index => {
-                    root.cfg_pointerFollowMode = index
-                    root.configurationChanged()
-                }
-            }
             ComboBox {
                 Kirigami.FormData.label: i18n("Particle profile:")
                 model: [i18n("Small"), i18n("Large"), i18n("Mixed")]
@@ -728,11 +720,31 @@ Item {
             }
 
             CheckBox {
-                Kirigami.FormData.label: i18n("Interaction:")
-                text: i18n("Mouse hover + click + wheel zoom; Shift+wheel moves the view without changing zoom")
-                checked: root.cfg_interactionEnabled
+                Kirigami.FormData.label: i18n("Mouse hover:")
+                text: i18n("Deform flows and particles while the pointer is over the wallpaper")
+                checked: root.cfg_mouseHoverEnabled
                 onToggled: {
-                    root.cfg_interactionEnabled = checked
+                    root.cfg_mouseHoverEnabled = checked
+                    root.configurationChanged()
+                }
+            }
+
+            CheckBox {
+                Kirigami.FormData.label: i18n("Mouse click:")
+                text: i18n("Suspend the hover effect while the left button is held")
+                checked: root.cfg_mouseClickEnabled
+                onToggled: {
+                    root.cfg_mouseClickEnabled = checked
+                    root.configurationChanged()
+                }
+            }
+
+            CheckBox {
+                Kirigami.FormData.label: i18n("Mouse wheel:")
+                text: i18n("Enable wheel zoom and Shift+wheel panning")
+                checked: root.cfg_mouseWheelEnabled
+                onToggled: {
+                    root.cfg_mouseWheelEnabled = checked
                     root.configurationChanged()
                 }
             }

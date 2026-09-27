@@ -72,13 +72,17 @@
       <label>Show the global 2D diagnostic grid and isolate multiscreen geometry.</label>
       <default>false</default>
     </entry>
-    <entry name="interactionEnabled" type="Bool">
-      <label>Enable pointer interaction.</label>
+    <entry name="mouseHoverEnabled" type="Bool">
+      <label>Enable mouse-hover deformation of flows and particles.</label>
       <default>true</default>
     </entry>
-    <entry name="pointerFollowMode" type="Int">
-      <label>Pointer following: 0 off, 1 interaction, 2 whole flow and interaction.</label>
-      <default>1</default>
+    <entry name="mouseClickEnabled" type="Bool">
+      <label>Suspend the hover effect while the left mouse button is held.</label>
+      <default>true</default>
+    </entry>
+    <entry name="mouseWheelEnabled" type="Bool">
+      <label>Enable wheel zoom and Shift+wheel panning.</label>
+      <default>true</default>
     </entry>
     <entry name="interactionDirection" type="Int">
       <label>Interaction direction: 0 ++, 1 -+, 2 +-, 3 --.</label>

@@ -167,7 +167,6 @@ uniform vec2 uViewportOriginPx;
 uniform vec2 uViewportSizePx;
 uniform vec2 uVirtualSizePx;
 uniform vec2 uReferenceSizePx;
-uniform int uPointerFollowMode;
 uniform int uRenderStyle;
 uniform int uParticleStyle;
 out vec3 vPos;
@@ -216,13 +215,6 @@ void main() {
     p.y += uWaveYOffset;
 
     float renderYSign = (uRenderStyle == 1) ? -1.0 : 1.0;
-    if (uPointerFollowMode == 2 && uPointerStrength > 0.0001) {
-        vec2 cursorScene = vec2(
-            (uPointer.x - uVirtualSizePx.x * 0.5) * 2.0 / max(uReferenceSizePx.x, 1.0),
-            renderYSign * (uVirtualSizePx.y * 0.5 - uPointer.y) * 2.0 / max(uReferenceSizePx.y, 1.0));
-        p.xy += cursorScene;
-    }
-
     float basePerspective = 1.0 / (1.0 + clamp(p.z, -1.1, 1.1) * 0.085);
     // Interaction space restored exactly to the v1.0.5/v1.0.2 centered-zoom
     // formulation. Dynamic zoom pivoting is applied only to final rendering.
@@ -384,7 +376,6 @@ uniform vec2 uViewportOriginPx;
 uniform vec2 uViewportSizePx;
 uniform vec2 uVirtualSizePx;
 uniform vec2 uReferenceSizePx;
-uniform int uPointerFollowMode;
 uniform int uRenderStyle;
 uniform int uParticleStyle;
 uniform int uParticleSimulation;
@@ -559,12 +550,6 @@ void main() {
     float renderYSign = (uRenderStyle == 1) ? -1.0 : 1.0;
     vTrailAxis = vec2(1.0, 0.0);
     vTrailDepth = 0.0;
-    if (uPointerFollowMode == 2 && uPointerStrength > 0.0001) {
-        vec2 cursorScene = vec2(
-            (uPointer.x - uVirtualSizePx.x * 0.5) * 2.0 / max(uReferenceSizePx.x, 1.0),
-            renderYSign * (uVirtualSizePx.y * 0.5 - uPointer.y) * 2.0 / max(uReferenceSizePx.y, 1.0));
-        p.xy += cursorScene * interactionAge;
-    }
     float basePerspective = 1.0 / (1.0 + clamp(p.z, -1.1, 1.1)
         * (uParticleSimulation == 1 ? 0.24 : 0.085));
     // Same interaction projection used by v1.0.5.
@@ -763,9 +748,7 @@ public:
         m_waveSpeedMul = src->m_waveSpeed;
         m_particleSpeedMul = src->m_particleSpeed;
         m_flow = src->m_flow;
-        m_pointerStrength = src->m_interactionEnabled && src->m_pointerFollowMode != 0
-                                ? src->m_interactionStrength
-                                : 0.0;
+        m_pointerStrength = src->m_mouseHoverEnabled ? src->m_interactionStrength : 0.0;
         m_viewportLogical = QSizeF(std::max<qreal>(1.0, src->width()), std::max<qreal>(1.0, src->height()));
         m_brightness = src->m_brightness;
         m_zoom = src->m_zoom;
@@ -793,7 +776,6 @@ public:
         m_centerFlowCount = src->m_centerFlowCount;
         m_lowerFlowCount = src->m_lowerFlowCount;
         m_multiscreenDebug = src->m_multiscreenDebug;
-        m_pointerFollowMode = src->m_pointerFollowMode;
         m_interactionDirection = src->m_interactionDirection;
         m_renderStyle = src->m_renderStyle;
         m_splineBackend = src->m_splineBackend;
@@ -1055,18 +1037,12 @@ private:
         const int resX = m_grid.resolutionX;
         const qreal width = std::max<qreal>(1.0, m_virtualSizePx.width());
         const qreal zoom = std::max<qreal>(XmbZoom::minimum, m_zoom);
-        // Scene-follow mode adds cursorScene to p.x before projection. In
-        // virtual pixels this is exactly mouseX minus the desktop center.
-        const qreal sceneTranslationX =
-            m_pointerFollowMode == 2 && m_pointerStrength > 0.0001
-                ? m_pointer.x() - width * 0.5 : 0.0;
         // Invert the exact perspective bounds of the wave shader and reserve
-        // only the interaction displacement required for this output. The
-        // previous +/-0.40 virtual-width guard shaded large invisible strips.
+        // only the interaction displacement required for this output.
         const XmbMesh::HorizontalWindow visible = XmbMesh::visibleWorldWindow(
             zoom, m_zoomOffsetPx.x(), m_viewportOriginPx.x(),
             m_viewportSizePx.width(), width, m_referenceSizePx.width(),
-            m_interactionRadius, m_pointerStrength, sceneTranslationX);
+            m_interactionRadius, m_pointerStrength);
         const auto columns = XmbMesh::visibleColumns(visible, width, resX);
         const int first = columns.first;
         const int last = columns.last;
@@ -1249,7 +1225,6 @@ private:
         m_waveProgram.setUniformValue("uInteractionCenter", m_interactionCenter);
         m_waveProgram.setUniformValue("uInteractionRadius", float(m_interactionRadius));
         m_waveProgram.setUniformValue("uInteractionSign", interactionSign());
-        m_waveProgram.setUniformValue("uPointerFollowMode", m_pointerFollowMode);
         m_waveProgram.setUniformValue("uRenderStyle", m_renderStyle);
         m_waveProgram.setUniformValue("uSafeRect", QVector4D(0.f, 0.f, 0.f, 0.f));
         m_waveProgram.setUniformValue("uProtected", 0.f);
@@ -1437,7 +1412,6 @@ private:
         m_particleProgram.setUniformValue("uInteractionCenter", m_interactionCenter);
         m_particleProgram.setUniformValue("uInteractionRadius", float(m_interactionRadius));
         m_particleProgram.setUniformValue("uInteractionSign", interactionSign());
-        m_particleProgram.setUniformValue("uPointerFollowMode", m_pointerFollowMode);
         m_particleProgram.setUniformValue("uRenderStyle", m_renderStyle);
         m_particleProgram.setUniformValue("uParticleStyle", m_particleStyle);
         m_particleProgram.setUniformValue("uParticleSimulation", m_particleSimulation);
@@ -1580,7 +1554,6 @@ private:
     int m_upperFlowCount = 1;
     int m_centerFlowCount = 0;
     int m_lowerFlowCount = 1;
-    int m_pointerFollowMode = 1;
     int m_interactionDirection = 0;
     int m_renderStyle = 0;
     int m_splineBackend = 1;
@@ -1781,7 +1754,7 @@ void XmbRendererItem::updateDesktopGeometry()
 
 void XmbRendererItem::pollSystemPointer()
 {
-    if (!m_interactionEnabled || width() <= 0.0 || height() <= 0.0)
+    if (!m_mouseHoverEnabled || width() <= 0.0 || height() <= 0.0)
     {
         m_pointerPresent = false;
         m_leftHeld = false;
@@ -1835,13 +1808,13 @@ void XmbRendererItem::pollSystemPointer()
 
     m_pointerPresent = true;
     const Qt::MouseButtons buttons = QGuiApplication::mouseButtons();
-    m_leftHeld = buttons.testFlag(Qt::LeftButton);
+    m_leftHeld = m_mouseClickEnabled && buttons.testFlag(Qt::LeftButton);
 }
 
 bool XmbRendererItem::eventFilter(QObject *watched, QEvent *event)
 {
     Q_UNUSED(watched);
-    if (!m_interactionEnabled || width() <= 0.0 || height() <= 0.0)
+    if (!m_mouseWheelEnabled || width() <= 0.0 || height() <= 0.0)
     {
         return false;
     }
@@ -1992,8 +1965,8 @@ void XmbRendererItem::tick()
     m_flow.setX(float(m_flow.x() + (targetFx - m_flow.x()) * flowEase));
     m_flow.setY(float(m_flow.y() + (targetFy - m_flow.y()) * flowEase));
 
-    const qreal target = (m_interactionEnabled && m_pointerPresent)
-                             ? (m_leftHeld ? 0.0 : 0.82 * m_mouseStrength)
+    const qreal target = (m_mouseHoverEnabled && m_pointerPresent)
+                             ? (m_mouseClickEnabled && m_leftHeld ? 0.0 : 0.82 * m_mouseStrength)
                              : 0.0;
     const qreal rate = target < m_interactionStrength ? 11.0 : 3.0;
     const qreal oldStrength = m_interactionStrength;
@@ -2188,27 +2161,37 @@ void XmbRendererItem::setMultiscreenDebug(bool value)
     update();
 }
 
-void XmbRendererItem::setInteractionEnabled(bool value)
+void XmbRendererItem::setMouseHoverEnabled(bool value)
 {
-    if (m_interactionEnabled == value)
+    if (m_mouseHoverEnabled == value)
         return;
-    m_interactionEnabled = value;
-    if (!m_interactionEnabled)
+    m_mouseHoverEnabled = value;
+    if (!m_mouseHoverEnabled)
     {
         m_pointerPresent = false;
         m_leftHeld = false;
         m_systemPointerInitialized = false;
         m_flow = QVector2D();
     }
-    emit interactionEnabledChanged();
+    emit mouseHoverEnabledChanged();
+    update();
 }
-void XmbRendererItem::setPointerFollowMode(int value)
+void XmbRendererItem::setMouseClickEnabled(bool value)
 {
-    value = std::clamp(value, 0, 2);
-    if (m_pointerFollowMode == value)
+    if (m_mouseClickEnabled == value)
         return;
-    m_pointerFollowMode = value;
-    emit pointerFollowModeChanged();
+    m_mouseClickEnabled = value;
+    if (!m_mouseClickEnabled)
+        m_leftHeld = false;
+    emit mouseClickEnabledChanged();
+    update();
+}
+void XmbRendererItem::setMouseWheelEnabled(bool value)
+{
+    if (m_mouseWheelEnabled == value)
+        return;
+    m_mouseWheelEnabled = value;
+    emit mouseWheelEnabledChanged();
     update();
 }
 void XmbRendererItem::setInteractionDirection(int value)
@@ -2495,7 +2478,7 @@ void XmbRendererItem::leftPressed(qreal x, qreal y)
 {
     m_pointer = QPointF(x, y);
     m_pointerPresent = true;
-    m_leftHeld = true;
+    m_leftHeld = m_mouseClickEnabled;
 }
 void XmbRendererItem::leftReleased(qreal x, qreal y)
 {

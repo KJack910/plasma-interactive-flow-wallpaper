@@ -32,26 +32,23 @@ int main()
             for (const auto viewport : {std::pair{0.0, 1920.0},
                                         std::pair{1920.0, 2560.0}})
             {
-                for (double translation : {-world * 0.5, 0.0, world * 0.5})
+                const auto visible = XmbMesh::visibleWorldWindow(
+                    zoom, offset, viewport.first, viewport.second,
+                    world, 1920.0, 2.5, 3.28);
+                assert(visible.left < visible.right);
+                for (int i = 0; i <= 2000; ++i)
                 {
-                    const auto visible = XmbMesh::visibleWorldWindow(
-                        zoom, offset, viewport.first, viewport.second,
-                        world, 1920.0, 2.5, 3.28, translation);
-                    assert(visible.left < visible.right);
-                    for (int i = 0; i <= 2000; ++i)
+                    const double source = -1.5 * world + 4.0 * world * i / 2000.0;
+                    for (double perspective : {nearFactor, 1.0, farFactor})
                     {
-                        const double source = -1.5 * world + 4.0 * world * i / 2000.0;
-                        for (double perspective : {nearFactor, 1.0, farFactor})
+                        const double projected = world * 0.5
+                            + (source - world * 0.5) * perspective;
+                        const double screen = projected * zoom + offset;
+                        if (screen >= viewport.first &&
+                            screen <= viewport.first + viewport.second)
                         {
-                            const double projected = world * 0.5
-                                + (source - world * 0.5 + translation) * perspective;
-                            const double screen = projected * zoom + offset;
-                            if (screen >= viewport.first &&
-                                screen <= viewport.first + viewport.second)
-                            {
-                                assert(source >= visible.left - 1e-7);
-                                assert(source <= visible.right + 1e-7);
-                            }
+                            assert(source >= visible.left - 1e-7);
+                            assert(source <= visible.right + 1e-7);
                         }
                     }
                 }
@@ -78,32 +75,30 @@ int main()
         for (double zoom : {0.4, 0.65, 1.0, 2.0, 3.5}) {
             for (double offset : {0.0, world * (1.0 - zoom) * 0.5, world * (1.0 - zoom)}) {
                 for (const auto viewport : {std::pair{0.0, 1920.0}, std::pair{1920.0, 2560.0}}) {
-                    for (double translation : {-world * 0.5, 0.0, world * 0.5}) {
-                        const auto visible = XmbMesh::visibleWorldWindow(zoom, offset,
-                            viewport.first, viewport.second, world, 1920.0, 2.5, 3.28, translation);
-                        const auto columns = XmbMesh::visibleColumns(visible, world, resolution);
-                        if (columns.first < 0) {
-                            assert(visible.right < domain.left * world || visible.left > domain.right * world);
-                            continue;
-                        }
-                        assert(columns.first >= 0 && columns.last < resolution);
-                        assert(columns.first < columns.last);
-                        const double firstX = (domain.left + double(columns.first) / (resolution - 1)
+                    const auto visible = XmbMesh::visibleWorldWindow(zoom, offset,
+                        viewport.first, viewport.second, world, 1920.0, 2.5, 3.28);
+                    const auto columns = XmbMesh::visibleColumns(visible, world, resolution);
+                    if (columns.first < 0) {
+                        assert(visible.right < domain.left * world || visible.left > domain.right * world);
+                        continue;
+                    }
+                    assert(columns.first >= 0 && columns.last < resolution);
+                    assert(columns.first < columns.last);
+                    const double firstX = (domain.left + double(columns.first) / (resolution - 1)
+                        * (domain.right - domain.left)) * world;
+                    const double lastX = (domain.left + double(columns.last) / (resolution - 1)
+                        * (domain.right - domain.left)) * world;
+                    assert(firstX <= std::max(domain.left * world, visible.left) + 1e-7);
+                    assert(lastX >= std::min(domain.right * world, visible.right) - 1e-7);
+                    for (int i = 0; i < resolution; ++i) {
+                        const double source = (domain.left + double(i) / (resolution - 1)
                             * (domain.right - domain.left)) * world;
-                        const double lastX = (domain.left + double(columns.last) / (resolution - 1)
-                            * (domain.right - domain.left)) * world;
-                        assert(firstX <= std::max(domain.left * world, visible.left) + 1e-7);
-                        assert(lastX >= std::min(domain.right * world, visible.right) - 1e-7);
-                        for (int i = 0; i < resolution; ++i) {
-                            const double source = (domain.left + double(i) / (resolution - 1)
-                                * (domain.right - domain.left)) * world;
-                            assert(source >= domain.left * world - 1e-7 && source <= domain.right * world + 1e-7);
-                            for (double perspective : {nearFactor, 1.0, farFactor}) {
-                                const double projected = (world * 0.5
-                                    + (source - world * 0.5 + translation) * perspective) * zoom + offset;
-                                if (projected >= viewport.first && projected <= viewport.first + viewport.second)
-                                    assert(i >= columns.first && i <= columns.last);
-                            }
+                        assert(source >= domain.left * world - 1e-7 && source <= domain.right * world + 1e-7);
+                        for (double perspective : {nearFactor, 1.0, farFactor}) {
+                            const double projected = (world * 0.5
+                                + (source - world * 0.5) * perspective) * zoom + offset;
+                            if (projected >= viewport.first && projected <= viewport.first + viewport.second)
+                                assert(i >= columns.first && i <= columns.last);
                         }
                     }
                     for (double dpr : {1.0, 1.25, 2.0}) {

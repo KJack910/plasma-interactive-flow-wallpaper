@@ -26,6 +26,7 @@ Semantic Versioning.
 - Add flow-only highlight, saturation and brightness controls plus an optional 60-second hue cycle; all defaults preserve the existing appearance.
 - Add Custom, Original, Aurora, Ice, Sunset and Neon color presets that change only color-related settings and remain editable.
 - Keep unproven shader simplifications out; profile before changing particle equations.
+- Remove global-flow pointer following and expose separate hover, click-response and wheel-navigation controls.
 - Add persistent Custom colors for particle cores/trails and upper/center/lower flows; retain curated palettes and preset values.
 - Rebuilt the Italian catalog during installation and removed absolute local paths from the translation template.
 

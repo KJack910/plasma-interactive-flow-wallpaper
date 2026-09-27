@@ -62,8 +62,7 @@ inline HorizontalWindow horizontalClip(double zoom, double offsetX, double virtu
 inline HorizontalWindow visibleWorldWindow(double zoom, double offsetX,
                                            double viewportLeft, double viewportWidth,
                                            double virtualWidth, double referenceWidth,
-                                           double interactionRadius, double pointerStrength,
-                                           double sceneTranslationX = 0.0)
+                                           double interactionRadius, double pointerStrength)
 {
     zoom = std::max(zoom, 0.40);
     virtualWidth = std::max(virtualWidth, 1.0);
@@ -82,10 +81,10 @@ inline HorizontalWindow visibleWorldWindow(double zoom, double offsetX,
     const double center = virtualWidth * 0.5;
     constexpr double perspectiveNear = 1.0 / (1.0 + 1.2 * 0.095);
     constexpr double perspectiveFar = 1.0 / (1.0 - 1.2 * 0.095);
-    const double a = center + (projectedLeft - center) / perspectiveNear - sceneTranslationX;
-    const double b = center + (projectedLeft - center) / perspectiveFar - sceneTranslationX;
-    const double c = center + (projectedRight - center) / perspectiveNear - sceneTranslationX;
-    const double d = center + (projectedRight - center) / perspectiveFar - sceneTranslationX;
+    const double a = center + (projectedLeft - center) / perspectiveNear;
+    const double b = center + (projectedLeft - center) / perspectiveFar;
+    const double c = center + (projectedRight - center) / perspectiveNear;
+    const double d = center + (projectedRight - center) / perspectiveFar;
     return {std::min({a, b, c, d}), std::max({a, b, c, d})};
 }
 }

@@ -392,4 +392,29 @@ assert.equal(customHarness.setFlowPaletteColor("flowLowerColor", "bad"), false,
     "invalid flow hex input must be rejected");
 for (const uniform of ["uParticleCoreColor", "uParticleTrailColor", "uFlowUpperColor", "uFlowCenterColor", "uFlowLowerColor"])
     assert.ok(rendererSource.includes(uniform), `renderer shader path must use ${uniform}`);
+
+const mouseInputs = ["mouseHoverEnabled", "mouseClickEnabled", "mouseWheelEnabled"];
+for (const name of mouseInputs) {
+    assert.match(configXml, new RegExp(`<entry name="${name}" type="Bool">[\\s\\S]*?<default>true</default>`),
+        `${name} must be independently persisted and enabled by default`);
+    assert.match(config, new RegExp(`property bool cfg_${name}:[^\\n]*\\?\\? true`),
+        `config.qml must preserve the ${name} default`);
+    assert.match(main, new RegExp(`${name}: Boolean\\(root\\.cfg\\.${name} \\?\\? true\\)`),
+        `main.qml must forward ${name}`);
+    assert.match(rendererHeader, new RegExp(`Q_PROPERTY\\(bool ${name} `),
+        `native renderer must expose ${name}`);
+}
+assert.doesNotMatch(configXml + config + main + rendererHeader + rendererSource,
+    /\b(?:interactionEnabled|pointerFollowMode)\b/,
+    "the former combined interaction and pointer-follow settings must be removed");
+assert.doesNotMatch(config, /Global flow \+ interaction/,
+    "the global flow-follow mode must be removed from settings");
+assert.doesNotMatch(main + rendererHeader + rendererSource, /pointerFollowMode|uPointerFollowMode/,
+    "the removed global-flow mode must not remain in the rendering contract");
+assert.doesNotMatch(rendererSource + meshVisibilityHeader, /sceneTranslationX/,
+    "the removed global-flow mode must not translate the wave source mesh");
+assert.match(rendererSource, /m_mouseWheelEnabled[\s\S]*?event->type\(\) == QEvent::Wheel/,
+    "wheel input must be gated separately from hover input");
+assert.match(rendererSource, /m_mouseClickEnabled\s*&&\s*buttons\.testFlag\(Qt::LeftButton\)/,
+    "the click option must control the existing left-button response");
 console.log("Configuration contract, pause binding, localization and settings controls are present");

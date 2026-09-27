@@ -30,8 +30,9 @@ class XmbRendererItem : public QQuickFramebufferObject
     Q_PROPERTY(int lowerFlowCount READ lowerFlowCount WRITE setLowerFlowCount NOTIFY lowerFlowCountChanged)
     Q_PROPERTY(bool linkAcrossScreens READ linkAcrossScreens WRITE setLinkAcrossScreens NOTIFY linkAcrossScreensChanged)
     Q_PROPERTY(bool multiscreenDebug READ multiscreenDebug WRITE setMultiscreenDebug NOTIFY multiscreenDebugChanged)
-    Q_PROPERTY(bool interactionEnabled READ interactionEnabled WRITE setInteractionEnabled NOTIFY interactionEnabledChanged)
-    Q_PROPERTY(int pointerFollowMode READ pointerFollowMode WRITE setPointerFollowMode NOTIFY pointerFollowModeChanged)
+    Q_PROPERTY(bool mouseHoverEnabled READ mouseHoverEnabled WRITE setMouseHoverEnabled NOTIFY mouseHoverEnabledChanged)
+    Q_PROPERTY(bool mouseClickEnabled READ mouseClickEnabled WRITE setMouseClickEnabled NOTIFY mouseClickEnabledChanged)
+    Q_PROPERTY(bool mouseWheelEnabled READ mouseWheelEnabled WRITE setMouseWheelEnabled NOTIFY mouseWheelEnabledChanged)
     Q_PROPERTY(int interactionDirection READ interactionDirection WRITE setInteractionDirection NOTIFY interactionDirectionChanged)
     Q_PROPERTY(int renderStyle READ renderStyle WRITE setRenderStyle NOTIFY renderStyleChanged)
     Q_PROPERTY(int splineBackend READ splineBackend WRITE setSplineBackend NOTIFY splineBackendChanged)
@@ -83,8 +84,9 @@ public:
     bool linkAcrossScreens() const { return m_linkAcrossScreens; }
 
     bool multiscreenDebug() const { return m_multiscreenDebug; }
-    bool interactionEnabled() const { return m_interactionEnabled; }
-    int pointerFollowMode() const { return m_pointerFollowMode; }
+    bool mouseHoverEnabled() const { return m_mouseHoverEnabled; }
+    bool mouseClickEnabled() const { return m_mouseClickEnabled; }
+    bool mouseWheelEnabled() const { return m_mouseWheelEnabled; }
     int interactionDirection() const { return m_interactionDirection; }
     int renderStyle() const { return m_renderStyle; }
     int splineBackend() const { return m_splineBackend; }
@@ -129,8 +131,9 @@ public:
     void setLowerFlowCount(int value);
     void setLinkAcrossScreens(bool value);
     void setMultiscreenDebug(bool value);
-    void setInteractionEnabled(bool value);
-    void setPointerFollowMode(int value);
+    void setMouseHoverEnabled(bool value);
+    void setMouseClickEnabled(bool value);
+    void setMouseWheelEnabled(bool value);
     void setInteractionDirection(int value);
     void setRenderStyle(int value);
     void setSplineBackend(int value);
@@ -182,8 +185,9 @@ signals:
     void lowerFlowCountChanged();
     void linkAcrossScreensChanged();
     void multiscreenDebugChanged();
-    void interactionEnabledChanged();
-    void pointerFollowModeChanged();
+    void mouseHoverEnabledChanged();
+    void mouseClickEnabledChanged();
+    void mouseWheelEnabledChanged();
     void interactionDirectionChanged();
     void renderStyleChanged();
     void splineBackendChanged();
@@ -245,8 +249,9 @@ private:
     bool m_linkAcrossScreens = false;
 
     bool m_multiscreenDebug = false;
-    bool m_interactionEnabled = true;
-    int m_pointerFollowMode = 1;
+    bool m_mouseHoverEnabled = true;
+    bool m_mouseClickEnabled = true;
+    bool m_mouseWheelEnabled = true;
     int m_interactionDirection = 0;
     int m_renderStyle = 0;
     int m_splineBackend = 1;
