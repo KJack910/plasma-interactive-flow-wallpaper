@@ -68,10 +68,6 @@
       <label>Render flows and particles as one surface spanning the virtual desktop.</label>
       <default>false</default>
     </entry>
-    <entry name="horizontalOverscan" type="Bool">
-      <label>Extend waves and particles beyond the horizontal desktop edges.</label>
-      <default>true</default>
-    </entry>
     <entry name="multiscreenDebug" type="Bool">
       <label>Show the global 2D diagnostic grid and isolate multiscreen geometry.</label>
       <default>false</default>
@@ -151,6 +147,34 @@
     <entry name="flowColorAnimation" type="Bool">
       <label>Slowly cycle hue in flow colors; original white stays unchanged.</label>
       <default>false</default>
+    </entry>
+    <entry name="particleCustomColorsInitialized" type="Bool">
+      <label>Internal marker for the saved custom particle palette.</label>
+      <default>false</default>
+    </entry>
+    <entry name="flowCustomColorsInitialized" type="Bool">
+      <label>Internal marker for the saved custom flow palette.</label>
+      <default>false</default>
+    </entry>
+    <entry name="particleCoreColor" type="String">
+      <label>Custom particle core color as #RRGGBB.</label>
+      <default>#FFFFFF</default>
+    </entry>
+    <entry name="particleTrailColor" type="String">
+      <label>Custom particle trail color as #RRGGBB.</label>
+      <default>#FFFFFF</default>
+    </entry>
+    <entry name="flowUpperColor" type="String">
+      <label>Custom upper flow color as #RRGGBB.</label>
+      <default>#FFFFFF</default>
+    </entry>
+    <entry name="flowCenterColor" type="String">
+      <label>Custom center flow color as #RRGGBB.</label>
+      <default>#FFFFFF</default>
+    </entry>
+    <entry name="flowLowerColor" type="String">
+      <label>Custom lower flow color as #RRGGBB.</label>
+      <default>#FFFFFF</default>
     </entry>
     <entry name="pauseWhenHidden" type="Bool">
       <label>Pause rendering when the wallpaper item is hidden or its output is fully covered.</label>

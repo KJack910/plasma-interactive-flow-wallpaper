@@ -14,9 +14,7 @@ int main()
     {
         for (double span : {1.0, 4480.0 / 1920.0, 20.0})
         {
-            for (bool overscan : {false, true})
-            {
-                const int nx = XmbMesh::horizontalResolution(XmbQuality::resolution(quality), span, overscan);
+            const int nx = XmbMesh::horizontalResolution(XmbQuality::resolution(quality), span);
                 const int ny = XmbQuality::verticalResolution(quality);
                 const auto vertices = XmbMesh::gridVertices(nx, ny);
                 if (vertices.size() != std::size_t(nx) * ny * 2)
@@ -37,6 +35,22 @@ int main()
                                           std::pair{nx - 2, nx - 1}, std::pair{nx / 3, nx / 2}})
                 {
                     const auto indices = XmbMesh::gridIndices(nx, ny, first, last);
+                    const auto compact = XmbMesh::gridVertices(nx, ny, first, last);
+                    const int compactColumns = last - first + 1;
+                    if (compact.size() != std::size_t(compactColumns) * ny * 2)
+                        return 5;
+                    for (int row = 0; row < ny; ++row) {
+                        for (int column = 0; column < compactColumns; ++column) {
+                            const std::size_t compactOffset = (std::size_t(row) * compactColumns + column) * 2;
+                            const std::size_t fullOffset = (std::size_t(row) * nx + first + column) * 2;
+                            if (std::memcmp(compact.data() + compactOffset, vertices.data() + fullOffset,
+                                            2 * sizeof(float)) != 0)
+                                return 6;
+                        }
+                    }
+                    const auto compactIndices = XmbMesh::gridIndices(compactColumns, ny, 0, compactColumns - 1);
+                    if (compactIndices.size() != indices.size())
+                        return 7;
                     std::vector<std::uint32_t> oldIndices;
                     for (int strip = 0; strip < ny - 1; ++strip)
                     {
@@ -70,10 +84,9 @@ int main()
                 }
                 if (!XmbMesh::gridIndices(nx, ny, -1, -1).empty())
                     return 4;
-            }
         }
     }
-    const int nx = XmbMesh::horizontalResolution(440, 4480.0 / 1920.0, true);
+    const int nx = XmbMesh::horizontalResolution(440, 4480.0 / 1920.0);
     const int ny = XmbQuality::verticalResolution(5);
     const auto before = std::size_t(nx) * (ny - 1) * 2 * 2 * sizeof(float);
     const auto after = XmbMesh::gridVertices(nx, ny).size() * sizeof(float);

@@ -29,7 +29,6 @@ class XmbRendererItem : public QQuickFramebufferObject
     Q_PROPERTY(int centerFlowCount READ centerFlowCount WRITE setCenterFlowCount NOTIFY centerFlowCountChanged)
     Q_PROPERTY(int lowerFlowCount READ lowerFlowCount WRITE setLowerFlowCount NOTIFY lowerFlowCountChanged)
     Q_PROPERTY(bool linkAcrossScreens READ linkAcrossScreens WRITE setLinkAcrossScreens NOTIFY linkAcrossScreensChanged)
-    Q_PROPERTY(bool horizontalOverscan READ horizontalOverscan WRITE setHorizontalOverscan NOTIFY horizontalOverscanChanged)
     Q_PROPERTY(bool multiscreenDebug READ multiscreenDebug WRITE setMultiscreenDebug NOTIFY multiscreenDebugChanged)
     Q_PROPERTY(bool interactionEnabled READ interactionEnabled WRITE setInteractionEnabled NOTIFY interactionEnabledChanged)
     Q_PROPERTY(int pointerFollowMode READ pointerFollowMode WRITE setPointerFollowMode NOTIFY pointerFollowModeChanged)
@@ -49,6 +48,11 @@ class XmbRendererItem : public QQuickFramebufferObject
     Q_PROPERTY(qreal flowColorSaturation READ flowColorSaturation WRITE setFlowColorSaturation NOTIFY flowColorSaturationChanged)
     Q_PROPERTY(qreal flowColorBrightness READ flowColorBrightness WRITE setFlowColorBrightness NOTIFY flowColorBrightnessChanged)
     Q_PROPERTY(bool flowColorAnimation READ flowColorAnimation WRITE setFlowColorAnimation NOTIFY flowColorAnimationChanged)
+    Q_PROPERTY(QString particleCoreColor READ particleCoreColor WRITE setParticleCoreColor NOTIFY particleCoreColorChanged)
+    Q_PROPERTY(QString particleTrailColor READ particleTrailColor WRITE setParticleTrailColor NOTIFY particleTrailColorChanged)
+    Q_PROPERTY(QString flowUpperColor READ flowUpperColor WRITE setFlowUpperColor NOTIFY flowUpperColorChanged)
+    Q_PROPERTY(QString flowCenterColor READ flowCenterColor WRITE setFlowCenterColor NOTIFY flowCenterColorChanged)
+    Q_PROPERTY(QString flowLowerColor READ flowLowerColor WRITE setFlowLowerColor NOTIFY flowLowerColorChanged)
     Q_PROPERTY(bool pauseWhenHidden READ pauseWhenHidden WRITE setPauseWhenHidden NOTIFY pauseWhenHiddenChanged)
     Q_PROPERTY(bool pauseWhenCovered READ pauseWhenCovered WRITE setPauseWhenCovered NOTIFY pauseWhenCoveredChanged)
     Q_PROPERTY(bool renderingPaused READ renderingPaused WRITE setRenderingPaused NOTIFY renderingPausedChanged)
@@ -77,7 +81,7 @@ public:
     int centerFlowCount() const { return m_centerFlowCount; }
     int lowerFlowCount() const { return m_lowerFlowCount; }
     bool linkAcrossScreens() const { return m_linkAcrossScreens; }
-    bool horizontalOverscan() const { return m_horizontalOverscan; }
+
     bool multiscreenDebug() const { return m_multiscreenDebug; }
     bool interactionEnabled() const { return m_interactionEnabled; }
     int pointerFollowMode() const { return m_pointerFollowMode; }
@@ -97,6 +101,11 @@ public:
     qreal flowColorSaturation() const { return m_flowColorSaturation; }
     qreal flowColorBrightness() const { return m_flowColorBrightness; }
     bool flowColorAnimation() const { return m_flowColorAnimation; }
+    QString particleCoreColor() const { return m_particleCoreColor; }
+    QString particleTrailColor() const { return m_particleTrailColor; }
+    QString flowUpperColor() const { return m_flowUpperColor; }
+    QString flowCenterColor() const { return m_flowCenterColor; }
+    QString flowLowerColor() const { return m_flowLowerColor; }
     bool pauseWhenHidden() const { return m_pauseWhenHidden; }
     bool pauseWhenCovered() const { return m_pauseWhenCovered; }
     bool renderingPaused() const { return m_renderingPaused; }
@@ -119,7 +128,6 @@ public:
     void setCenterFlowCount(int value);
     void setLowerFlowCount(int value);
     void setLinkAcrossScreens(bool value);
-    void setHorizontalOverscan(bool value);
     void setMultiscreenDebug(bool value);
     void setInteractionEnabled(bool value);
     void setPointerFollowMode(int value);
@@ -139,6 +147,11 @@ public:
     void setFlowColorSaturation(qreal value);
     void setFlowColorBrightness(qreal value);
     void setFlowColorAnimation(bool value);
+    void setParticleCoreColor(const QString &value);
+    void setParticleTrailColor(const QString &value);
+    void setFlowUpperColor(const QString &value);
+    void setFlowCenterColor(const QString &value);
+    void setFlowLowerColor(const QString &value);
     void setPauseWhenHidden(bool value);
     void setPauseWhenCovered(bool value);
     void setRenderingPaused(bool value);
@@ -168,7 +181,6 @@ signals:
     void centerFlowCountChanged();
     void lowerFlowCountChanged();
     void linkAcrossScreensChanged();
-    void horizontalOverscanChanged();
     void multiscreenDebugChanged();
     void interactionEnabledChanged();
     void pointerFollowModeChanged();
@@ -188,6 +200,11 @@ signals:
     void flowColorSaturationChanged();
     void flowColorBrightnessChanged();
     void flowColorAnimationChanged();
+    void particleCoreColorChanged();
+    void particleTrailColorChanged();
+    void flowUpperColorChanged();
+    void flowCenterColorChanged();
+    void flowLowerColorChanged();
     void pauseWhenHiddenChanged();
     void pauseWhenCoveredChanged();
     void renderingPausedChanged();
@@ -226,7 +243,7 @@ private:
     int m_centerFlowCount = 0;
     int m_lowerFlowCount = 1;
     bool m_linkAcrossScreens = false;
-    bool m_horizontalOverscan = true;
+
     bool m_multiscreenDebug = false;
     bool m_interactionEnabled = true;
     int m_pointerFollowMode = 1;
@@ -246,6 +263,11 @@ private:
     qreal m_flowColorSaturation = 1.0;
     qreal m_flowColorBrightness = 1.0;
     bool m_flowColorAnimation = false;
+    QString m_particleCoreColor = QStringLiteral("#FFFFFF");
+    QString m_particleTrailColor = QStringLiteral("#FFFFFF");
+    QString m_flowUpperColor = QStringLiteral("#FFFFFF");
+    QString m_flowCenterColor = QStringLiteral("#FFFFFF");
+    QString m_flowLowerColor = QStringLiteral("#FFFFFF");
     bool m_pauseWhenHidden = true;
     bool m_pauseWhenCovered = true;
     bool m_renderingPaused = false;

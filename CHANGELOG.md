@@ -14,9 +14,11 @@ Semantic Versioning.
 - Removed the layout-sensitive Diagnostics checkbox from the normal wallpaper settings page.
 - Made Energy saving the master switch for automatic hidden/covered-output pausing.
 - Unified hidden and covered-output pausing into one Energy saving setting.
-- Removed zoom-derived overscan-off scissoring so disabled overscan still fills each output and clips only at the framebuffer boundary.
-- Clamped sub-1 base zoom to 1.0 while overscan is disabled, preventing a centered virtual-desktop island from being mistaken for incomplete output rendering.
+- Make the established expanded source domain and camera bounds the single default; remove the redundant Horizontal overscan setting while preserving the 0.40–3.50 zoom range and existing zoom behavior.
 - Bring the particle pulse closer to its trail attachment point by sharing one head/tail anchor in the sprite shader.
+- Upload only the wave-mesh columns required by the current output while preserving their original global lattice coordinates and phase.
+- Use the fixed expanded global source domain for both waves and particles at zoom-out; leave particle simulation unchanged and let each output framebuffer clip the shared scene.
+- Keep Shift+wheel as camera navigation without changing magnification; do not introduce automatic particle LOD or reduce quality behind the user's back.
 - Separate sprite and trail vertex buffers so the sprite pass submits only the configured particle population; retain the existing trail geometry by default.
 - Add opt-in asynchronous GPU timing for sprite and trail passes via `XMB_PARTICLE_GPU_TIMERS=1`.
 - Expose trail intensity, density and length plus particle color palettes, with neutral defaults matching the existing appearance.
@@ -24,6 +26,7 @@ Semantic Versioning.
 - Add flow-only highlight, saturation and brightness controls plus an optional 60-second hue cycle; all defaults preserve the existing appearance.
 - Add Custom, Original, Aurora, Ice, Sunset and Neon color presets that change only color-related settings and remain editable.
 - Keep unproven shader simplifications out; profile before changing particle equations.
+- Add persistent Custom colors for particle cores/trails and upper/center/lower flows; retain curated palettes and preset values.
 - Rebuilt the Italian catalog during installation and removed absolute local paths from the translation template.
 
 ## [1.1.0] - 2026-09-20

@@ -6,6 +6,8 @@ const main = readFileSync(new URL("package/contents/ui/main.qml", root), "utf8")
 const config = readFileSync(new URL("package/contents/ui/config.qml", root), "utf8");
 const rendererSource = readFileSync(new URL("../src/xmbrendereritem.cpp", import.meta.url), "utf8");
 const rendererHeader = readFileSync(new URL("../src/xmbrendereritem.h", import.meta.url), "utf8");
+const meshVisibilityHeader = readFileSync(new URL("../src/meshvisibility.h", import.meta.url), "utf8");
+const zoomConstraintsHeader = readFileSync(new URL("../src/zoomconstraints.h", import.meta.url), "utf8");
 const metadata = readFileSync(new URL("package/metadata.json", root), "utf8");
 const configXml = readFileSync(new URL("package/contents/config/main.xml", root), "utf8");
 const particleGeometry = readFileSync(new URL("../src/particlegeometry.h", import.meta.url), "utf8");
@@ -45,7 +47,6 @@ assert.match(rendererSource, /GL_TIME_ELAPSED/);
 const rendererProperties = [
     "flowGroupOffset",
     "flowSpacing",
-    "horizontalOverscan",
     "pauseWhenCovered",
     "renderStyle",
     "renderingPaused",
@@ -79,25 +80,186 @@ assert.doesNotMatch(configXml, /<entry name="pauseWhenCovered"/,
     "the package configuration schema must expose one energy-saving setting");
 assert.doesNotMatch(config, /i18n\(\"Diagnostics:\"\)/,
     "the diagnostics-only control must not destabilize the normal settings layout");
-assert.match(config, /Horizontal overscan:/,
-    "horizontal overscan must remain available in the settings page");
-assert.match(main, /zoom:\s*Math\.max\(Boolean\(root\.cfg\.horizontalOverscan \?\? true\) \? 0\.40 : 1\.0,\s*Number\(root\.cfg\.zoom \?\? 1\.0\)\)/,
-    "overscan off must clamp the horizontal fit mode to base zoom 1.0");
-assert.match(config, /from:\s*root\.cfg_horizontalOverscan \? 0\.40 : 1\.0/,
-    "the base-zoom control must prevent sub-1 zoom when overscan is disabled");
+assert.doesNotMatch(config, /cfg_horizontalOverscan|Horizontal overscan:/,
+    "Horizontal overscan must not remain as a user-facing setting");
+assert.doesNotMatch(main, /horizontalOverscan/,
+    "main.qml must not forward the removed configuration property");
+assert.doesNotMatch(configXml, /horizontalOverscan/,
+    "the Plasma configuration schema must not expose the removed setting");
+assert.doesNotMatch(rendererSource + rendererHeader, /horizontalOverscan/,
+    "the native renderer API and implementation must use one fixed coverage mode");
+assert.doesNotMatch(meshVisibilityHeader + zoomConstraintsHeader, /horizontalOverscan/,
+    "mesh and camera helpers must not retain the removed mode switch");
+assert.match(main, /zoom:\s*Number\(root\.cfg\.zoom \?\? 1\.0\)/,
+    "zoom configuration must remain unchanged after removing the coverage toggle");
+const waveColorSetting = "waveColorPalette";
+assert.match(configXml, new RegExp(`<entry name="${waveColorSetting}"[\\s\\S]*?<default>0</default>`),
+    "wave color palette must default to the original appearance");
+assert.ok(config.includes("property int cfg_waveColorPalette: wallpaperConfiguration ? (wallpaperConfiguration.waveColorPalette ?? 0) : 0"),
+    "the settings UI must preserve the original wave palette default");
+assert.ok(config.includes('Kirigami.FormData.label: i18n("Wave colors:")')
+    && config.includes('model: [i18n("Original"), i18n("Aurora"), i18n("Ice"), i18n("Sunset"), i18n("Neon"), i18n("Custom")]'),
+    "the wave palette selector must retain the five presets and expose Custom");
+assert.ok(main.includes("waveColorPalette: Number(root.cfg.waveColorPalette ?? 0)"),
+    "main.qml must forward the wave-only palette");
+assert.match(rendererHeader, /Q_PROPERTY\(int waveColorPalette READ waveColorPalette WRITE setWaveColorPalette NOTIFY waveColorPaletteChanged\)/,
+    "the renderer must expose an independent wave palette property");
+assert.match(rendererSource, /"uWaveColorPalette"/,
+    "the wave pass must receive its own palette selector");
+const waveFragment = rendererSource
+    .split('static constexpr const char *kWaveFragment = R"GLSL(')[1]
+    ?.split(')GLSL";')[0];
+assert.ok(waveFragment?.includes("uWaveColorPalette") && waveFragment.includes("case 0")
+    && waveFragment.includes("default: paletteColor = vec3(1.0);"),
+    "palette zero must retain the original neutral wave color");
+assert.deepEqual([1, 2, 3, 4, 5].map(index => waveFragment?.includes(`case ${index}:`)),
+    [true, true, true, true, true], "each named wave palette and Custom must have an independent shader branch");
+assert.match(rendererSource, /setWaveColorPalette\(int value\)[\s\S]*?std::clamp\(value, 0, 5\)/,
+    "the renderer must constrain wave palette indices to the six supported values");
+const particlePaletteFragment = rendererSource
+    .split('static constexpr const char *kParticleFragment = R"GLSL(')[1]
+    ?.split(')GLSL";')[0];
+assert.doesNotMatch(particlePaletteFragment ?? "", /uWaveColorPalette/,
+    "wave palette selection must not alter the independent particle palette");
+
+for (const [name, defaultValue] of [["waveGroupColors", "false"], ["linkFlowParticleColors", "false"]]) {
+    assert.match(configXml, new RegExp(`<entry name="${name}"[\\s\\S]*?<default>${defaultValue}</default>`),
+        `${name} must be disabled by default`);
+    assert.match(config, new RegExp(`property bool cfg_${name}:[^\\n]*\\?\\? ${defaultValue}`),
+        `config.qml must preserve the ${name} default`);
+    assert.match(main, new RegExp(`\\b${name}: Boolean\\(root\\.cfg\\.${name} \\?\\? ${defaultValue}\\)`),
+        `main.qml must forward ${name}`);
+    assert.match(rendererHeader, new RegExp(`Q_PROPERTY\\(bool ${name} READ ${name} WRITE set${name[0].toUpperCase()}${name.slice(1)} NOTIFY ${name}Changed\\)`),
+        `native renderer must expose ${name}`);
+    assert.ok(config.includes(`cfg_${name} = checked`), `${name} must be user-configurable`);
+}
+assert.match(config, /Distinct upper, center and lower flow accents/,
+    "the grouped-flow color option must explain its effect");
+assert.match(config, /Link particle colors to the flow palette/,
+    "the linked-palette option must explain its effect");
+assert.match(rendererSource, /flowParticlePalette\(m_waveColorPalette\)/,
+    "linked particles must map wave palettes without replacing the saved particle palette");
+const particlePaletteMapper = rendererSource.split("int flowParticlePalette(int wavePalette)")[1]?.split("\n    constexpr int kSplineTexW")[0];
+for (const [palette, style] of [["case 1:", 1], ["case 2:", 1], ["case 3:", 2], ["case 4:", 3], ["case 5:", 4], ["case 0:", 0]]) {
+    assert.match(particlePaletteMapper ?? "", new RegExp(`${palette}[\\s\\S]*?return ${style};`),
+        `linked wave palette ${palette} must map to particle palette ${style}`);
+}
+assert.match(rendererSource, /m_linkFlowParticleColors\s*\?\s*flowParticlePalette\(m_waveColorPalette\)\s*:\s*m_particleColorStyle/,
+    "independent particle colors must remain active unless linking is enabled");
+assert.match(rendererSource, /uWaveGroupColors/);
+assert.match(rendererSource, /uWaveGroup/);
+
+for (const [name, defaultValue, minimum, maximum] of [
+    ["flowColorGradient", "0.0", "0.0", "1.0"],
+    ["flowColorSaturation", "1.0", "0.5", "1.5"],
+    ["flowColorBrightness", "1.0", "0.5", "1.5"]
+]) {
+    assert.match(configXml, new RegExp(`<entry name="${name}"[\\s\\S]*?<default>${defaultValue}</default>`),
+        `${name} must have a neutral default`);
+    assert.match(configXml, new RegExp(`<entry name="${name}"[\\s\\S]*?<min>${minimum}</min>[\\s\\S]*?<max>${maximum}</max>`),
+        `${name} must declare its supported range`);
+    assert.match(config, new RegExp(`property double cfg_${name}:[^\\n]*\\?\\? ${defaultValue}`),
+        `config.qml must preserve the ${name} default`);
+    assert.match(main, new RegExp(`\\b${name}: Number\\(root\\.cfg\\.${name} \\?\\? ${defaultValue}\\)`),
+        `main.qml must forward ${name}`);
+    assert.match(rendererHeader, new RegExp(`Q_PROPERTY\\(qreal ${name} READ ${name} WRITE set${name[0].toUpperCase()}${name.slice(1)} NOTIFY ${name}Changed\\)`),
+        `native renderer must expose ${name}`);
+    assert.match(rendererSource, new RegExp(`"u${name[0].toUpperCase()}${name.slice(1)}"`),
+        `the wave pass must receive ${name}`);
+    assert.match(rendererSource, new RegExp(`set${name[0].toUpperCase()}${name.slice(1)}\\(qreal value\\)[\\s\\S]*?std::clamp\\(value, ${minimum}, ${maximum}\\)`),
+        `native renderer must clamp ${name} to the supported range`);
+    assert.ok(config.includes(`cfg_${name} = value`), `${name} must be user-configurable`);
+}
+const colorAdjustFragment = rendererSource
+    .split('static constexpr const char *kWaveFragment = R"GLSL(')[1]
+    ?.split(')GLSL";')[0];
+assert.ok(colorAdjustFragment?.includes("uFlowColorGradient")
+    && colorAdjustFragment.includes("uFlowColorSaturation")
+    && colorAdjustFragment.includes("uFlowColorBrightness"),
+    "the wave shader must apply all independent flow color controls");
+assert.ok(colorAdjustFragment?.includes("if (uFlowColorGradient > 0.0)"),
+    "zero gradient must bypass the optional highlight blend");
+assert.ok(colorAdjustFragment?.includes("mix(vec3(colorLuma), paletteColor, uFlowColorSaturation) * uFlowColorBrightness"),
+    "neutral saturation and brightness multipliers must preserve palette RGB");
+assert.doesNotMatch(particlePaletteFragment ?? "", /uFlowColor(?:Gradient|Saturation|Brightness|Animation)/,
+    "wave color controls must not affect particle colors");
+
+assert.match(configXml, /<entry name="flowColorAnimation" type="Bool">[\s\S]*?<default>false<\/default>/,
+    "chromatic flow animation must be disabled by default");
+assert.match(config, /property bool cfg_flowColorAnimation:[^\n]*\?\? false/,
+    "config.qml must preserve the disabled animation default");
+assert.match(main, /flowColorAnimation: Boolean\(root\.cfg\.flowColorAnimation \?\? false\)/,
+    "main.qml must forward the animation setting");
+assert.match(rendererHeader, /Q_PROPERTY\(bool flowColorAnimation READ flowColorAnimation WRITE setFlowColorAnimation NOTIFY flowColorAnimationChanged\)/,
+    "the native renderer must expose the animation setting");
+assert.match(rendererSource, /m_flowColorAnimation = src->m_flowColorAnimation/,
+    "renderer synchronization must carry the setting to every linked screen");
+assert.match(colorAdjustFragment ?? "", /if \(uFlowColorAnimation && uWaveColorPalette != 0\)/,
+    "color drift must be opt-in and leave the Original palette untouched");
+assert.match(colorAdjustFragment ?? "", /uFlowColorAnimationTime \/ 60\.0/,
+    "the complete hue cycle must take sixty seconds on shared flow time");
+assert.match(colorAdjustFragment ?? "", /paletteColor = vec3\(yiq\.x\) \+ rotatedI/,
+    "hue rotation must preserve the YIQ luminance component");
+assert.match(config, /Slowly cycle flow hues \(60-second loop; Original stays white\)/,
+    "the setting help must describe cadence and the Original palette behavior");
+
+assert.match(config, /from:\s*0\.40; to: 3\.50; stepSize: 0\.05/,
+    "the fixed coverage mode must retain the established zoom range");
+assert.match(rendererSource, /horizontalResolution\(m_meshResolution, horizontalSpan\)/,
+    "wave geometry must retain an expanded source domain at zoom-out");
+assert.match(rendererSource, /visibleColumns\(visible, width, resX\)/,
+    "wave visibility selection must include required off-output world coordinates");
+assert.match(rendererSource, /m_waveProgram\.setUniformValue\("uHorizontalDomain", QVector2D\(float\(domain\.left\), float\(domain\.right\)\)\);/,
+    "wave shader source domain must be explicitly selected");
+assert.match(rendererSource, /void renderParticles\(\)[\s\S]*?sourceDomain\(\)/,
+    "particles must use the same fixed expanded source domain as the waves");
+const particleFragment = rendererSource
+    .split('static constexpr const char *kParticleFragment = R"GLSL(')[1]
+    ?.split(')GLSL";')[0];
+const headAnchorMatch = particleFragment?.match(/const float headAnchor = ([0-9.]+);/);
+assert.ok(headAnchorMatch, "the bright particle head must expose its shared trail anchor");
+const headAnchor = Number(headAnchorMatch[1]);
+assert.ok(Math.abs(headAnchor - 0.5) <= 0.05,
+    "the luminous head must overlap the trail line's center-anchored start");
+assert.ok(Math.exp(-Math.pow((0.5 - headAnchor) * 7.0, 2.0)) >= 0.85,
+    "the head glow must remain strong at the trail line attachment point");
+assert.ok(particleFragment?.includes("uv.x - headAnchor"),
+    "the sparkle head must use the shared trail attachment anchor");
+assert.ok(particleFragment?.includes("uv.x >= headAnchor ? exp(-(uv.x - headAnchor)"),
+    "the internal particle tail must begin at the same anchor as its pulse");
+assert.ok(particleFragment?.includes("float depthTrace = exp(-dot(vec2((uv.x - headAnchor) * 4.5,"),
+    "the volumetric depth trace must follow the same luminous head anchor");
+const depthTrace = particleFragment?.split("float depthTrace =")[1]?.split("* depthAmount")[0];
+assert.equal((depthTrace?.match(/uv.x - headAnchor/g) ?? []).length, 2,
+    "both depth-trace coordinates must use the luminous head anchor");
+assert.match(rendererSource, /wheel->modifiers\(\)\.testFlag\(Qt::ShiftModifier\)/,
+    "Shift+wheel must remain a distinct camera-navigation interaction");
+const shiftWheelPath = rendererSource.indexOf("const bool navigateOnly = wheel->modifiers().testFlag(Qt::ShiftModifier)");
+assert.ok(shiftWheelPath >= 0
+    && rendererSource.indexOf("steps > 0.0, navigateOnly)", shiftWheelPath) > shiftWheelPath,
+    "Shift+wheel must use the established camera behavior with fixed expanded coverage");
+assert.doesNotMatch(rendererSource, /cameraUsesLegacyOverscan/,
+    "the native camera must not retain a mode switch after removing the setting");
+assert.match(rendererSource, /gridVertices\(resX, m_grid\.resolutionY, first, last\)/,
+    "only required wave columns should be uploaded as vertices");
+assert.match(rendererSource, /gridIndices\(compactColumns, m_grid\.resolutionY,\s*0, compactColumns - 1\)/,
+    "compacted mesh indices must address the reduced vertex buffer");
 
 const renderBody = rendererSource.split("    void render() override\n    {")[1]?.split("\nprivate:")[0];
 assert.ok(renderBody, "the renderer render body must be present");
-assert.doesNotMatch(renderBody, /if \(!m_horizontalOverscan\)[\s\S]*glScissor/,
-    "overscan off must rely on natural FBO clipping, not an undersized centered scissor");
+assert.doesNotMatch(renderBody, /m_horizontalOverscan/,
+    "render clipping must no longer depend on the removed setting");
 
-const presetFunction = config.match(/function applyColorPreset\(index\) \{[\s\S]*?(?=\n\n    property int cfg_quality)/)?.[0];
+const presetFunction = config.match(/function applyColorPreset\(index\) \{[\s\S]*?(?=\n\n    function normalizeHexColor)/)?.[0];
 assert.ok(presetFunction, "color preset application must be implemented in the settings page");
 const presetHarness = {
     cfg_waveColorPalette: 0, cfg_particleColorStyle: 0, cfg_waveGroupColors: false,
     cfg_linkFlowParticleColors: false, cfg_flowColorGradient: 0.0,
     cfg_flowColorSaturation: 1.0, cfg_flowColorBrightness: 1.0,
     cfg_flowColorAnimation: false, cfg_colorPreset: 0,
+    cfg_particleCustomColorsInitialized: false, cfg_flowCustomColorsInitialized: false,
+    cfg_particleCoreColor: "#112233", cfg_particleTrailColor: "#445566",
+    cfg_flowUpperColor: "#778899", cfg_flowCenterColor: "#AABBCC", cfg_flowLowerColor: "#DDEEFF",
     cfg_particleCount: 12000, cfg_particleSpeed: 1.0, cfg_waveSpeed: 1.0,
     cfg_trailIntensity: 1.0, cfg_trailDensity: 1.0, cfg_trailLength: 1.0,
     cfg_quality: 3, cfg_targetFps: 120, cfg_zoom: 1.0,
@@ -155,4 +317,79 @@ for (const key of colorKeys) {
     assert.ok(assignment >= 0 && controls.slice(assignment, assignment + 120).includes("root.cfg_colorPreset = 0"),
         `manual color edits to ${key} must switch the preset to Custom`);
 }
+
+const customPaletteFields = [
+    "particleCoreColor", "particleTrailColor",
+    "flowUpperColor", "flowCenterColor", "flowLowerColor"
+];
+for (const name of customPaletteFields) {
+    assert.match(configXml, new RegExp(`<entry name="${name}" type="String">[\\s\\S]*?<default>#FFFFFF</default>`),
+        `${name} must persist as an explicit hex string with a neutral default`);
+    assert.match(config, new RegExp(`property string cfg_${name}:[^\\n]*#FFFFFF`),
+        `config.qml must expose the persisted ${name} value`);
+    assert.match(main, new RegExp(`${name}: String\\(root\\.cfg\\.${name} \\?\\? "#FFFFFF"\\)`),
+        `main.qml must forward ${name}`);
+    assert.match(rendererHeader, new RegExp(`Q_PROPERTY\\(QString ${name} `),
+        `native renderer must expose ${name}`);
+}
+for (const [name, defaultValue] of [["particleCustomColorsInitialized", "false"], ["flowCustomColorsInitialized", "false"]]) {
+    assert.match(configXml, new RegExp(`<entry name="${name}" type="Bool">[\\s\\S]*?<default>${defaultValue}</default>`));
+    assert.match(config, new RegExp(`property bool cfg_${name}:[^\\n]*\\?\\? ${defaultValue}`));
+}
+assert.ok(config.includes("import QtQuick.Dialogs"),
+    "the custom swatches must use Qt's color dialog");
+assert.match(config, /function setParticlePaletteColor\(/);
+assert.match(config, /function setFlowPaletteColor\(/);
+assert.ok(config.includes('model: [i18n("Original"), i18n("Aurora"), i18n("Ice"), i18n("Sunset"), i18n("Neon"), i18n("Custom")]'));
+assert.match(config, /enabled: root\.cfg_waveColorPalette !== 5/,
+    "the curated-palette group-accent switch must not imply control over Custom colors");
+
+function qmlFunction(name) {
+    const start = config.indexOf(`function ${name}(`);
+    assert.ok(start >= 0, `QML function ${name} must exist`);
+    const stops = [config.indexOf("\n    function ", start + 1), config.indexOf("\n    component ", start + 1)]
+        .filter(position => position >= 0);
+    const end = stops.length ? Math.min(...stops) : config.length;
+    return config.slice(start, end).trim();
+}
+const customHarness = {
+    cfg_particleColorStyle: 1, cfg_particleCoreColor: "#FFFFFF", cfg_particleTrailColor: "#FFFFFF",
+    cfg_waveColorPalette: 1, cfg_waveGroupColors: true,
+    cfg_particleCustomColorsInitialized: false, cfg_flowCustomColorsInitialized: false,
+    cfg_flowUpperColor: "#FFFFFF", cfg_flowCenterColor: "#FFFFFF", cfg_flowLowerColor: "#FFFFFF",
+    cfg_colorPreset: 2, changed: 0,
+    configurationChanged() { this.changed++; }
+};
+for (const name of ["normalizeHexColor", "seedCustomParticleColors", "seedCustomFlowColors",
+                    "setParticlePaletteColor", "setFlowPaletteColor"])
+    customHarness[name] = new Function("root", `return (${qmlFunction(name)});`)(customHarness);
+assert.equal(customHarness.setParticlePaletteColor("particleCoreColor", "#12abEF"), true);
+assert.deepEqual([customHarness.cfg_particleCoreColor, customHarness.cfg_particleTrailColor,
+    customHarness.cfg_particleColorStyle, customHarness.cfg_colorPreset],
+    ["#12ABEF", "#7DD0FF", 4, 0], "editing the core must seed then preserve the untouched trail color and select Custom");
+assert.equal(customHarness.setParticlePaletteColor("particleTrailColor", "#abcdef"), true);
+assert.deepEqual([customHarness.cfg_particleCoreColor, customHarness.cfg_particleTrailColor],
+    ["#12ABEF", "#ABCDEF"], "the core and trail colors must remain independently editable");
+assert.equal(customHarness.setParticlePaletteColor("particleCoreColor", "#GG0000"), false,
+    "invalid hex input must be rejected without changing the palette");
+assert.equal(customHarness.cfg_particleCoreColor, "#12ABEF");
+customHarness.cfg_particleColorStyle = 1;
+customHarness.seedCustomParticleColors();
+assert.deepEqual([customHarness.cfg_particleCoreColor, customHarness.cfg_particleTrailColor],
+    ["#12ABEF", "#ABCDEF"], "returning to Custom after a preset must restore saved particle colors");
+assert.equal(customHarness.setFlowPaletteColor("flowUpperColor", "#abcdef"), true);
+assert.deepEqual([customHarness.cfg_flowUpperColor, customHarness.cfg_flowCenterColor,
+    customHarness.cfg_flowLowerColor, customHarness.cfg_waveColorPalette, customHarness.cfg_colorPreset],
+    ["#ABCDEF", "#2EFFB3", "#1FC794", 5, 0], "editing one flow group must preserve the other groups and select Custom");
+assert.equal(customHarness.setFlowPaletteColor("flowCenterColor", "#123456"), true);
+assert.deepEqual([customHarness.cfg_flowUpperColor, customHarness.cfg_flowCenterColor, customHarness.cfg_flowLowerColor],
+    ["#ABCDEF", "#123456", "#1FC794"], "upper, center and lower flow colors must be independent");
+customHarness.cfg_waveColorPalette = 3;
+customHarness.seedCustomFlowColors();
+assert.deepEqual([customHarness.cfg_flowUpperColor, customHarness.cfg_flowCenterColor, customHarness.cfg_flowLowerColor],
+    ["#ABCDEF", "#123456", "#1FC794"], "returning to Custom after a preset must restore saved flow colors");
+assert.equal(customHarness.setFlowPaletteColor("flowLowerColor", "bad"), false,
+    "invalid flow hex input must be rejected");
+for (const uniform of ["uParticleCoreColor", "uParticleTrailColor", "uFlowUpperColor", "uFlowCenterColor", "uFlowLowerColor"])
+    assert.ok(rendererSource.includes(uniform), `renderer shader path must use ${uniform}`);
 console.log("Configuration contract, pause binding, localization and settings controls are present");

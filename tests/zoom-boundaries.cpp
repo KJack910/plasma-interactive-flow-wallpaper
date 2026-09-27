@@ -7,8 +7,11 @@
 namespace {
 void same(const QPointF &a, const QPointF &b)
 {
-    assert(std::abs(a.x() - b.x()) < 1e-7);
-    assert(std::abs(a.y() - b.y()) < 1e-7);
+    if (std::abs(a.x() - b.x()) >= 1e-7 || std::abs(a.y() - b.y()) >= 1e-7) {
+        std::cerr << "Expected (" << b.x() << ", " << b.y() << "), got ("
+                  << a.x() << ", " << a.y() << ")\n";
+        std::abort();
+    }
 }
 void bounded(qreal z, const QPointF &offset, const QSizeF &surface)
 {
@@ -32,6 +35,7 @@ int main()
     same(XmbZoom::focusAtCursor(0.4, {3200, 540}, dual, second), {1920, 324});
     same(XmbZoom::focusAtCursor(0.4, {0, 540}, dual, first), {2688, 324});
     same(XmbZoom::focusAtCursor(0.4, {4480, 540}, dual, second), {0, 324});
+
     for (const QSizeF surface : {QSizeF(1920, 1080), dual, QSizeF(1920, 2160)}) {
         const QRectF full(QPointF(), surface);
         for (qreal z : {0.4, 0.65, 1.0, 2.0, 3.5}) {
@@ -69,21 +73,22 @@ int main()
             }
         }
     }
+
     for (qreal z : {0.4, 1.0, 3.5}) {
         const auto left = XmbZoom::focusAtCursor(z, {0, 540}, dual, first);
         const auto right = XmbZoom::focusAtCursor(z, {4480, 540}, dual, second);
         assert(std::abs(-left.x() / z + 1.5 * 4480) < 1e-7);
         assert(std::abs((4480 - right.x()) / z - 2.5 * 4480) < 1e-7);
     }
+
     const QPointF cursor(2240, 540);
     const QPointF drift(100, 30);
     const QPointF zoomOutPivot = XmbZoom::zoomAt(1.0, 0.70, drift, cursor, dual);
     same(XmbZoom::wheelTarget(1.0, 0.70, drift, cursor, dual, second, false), zoomOutPivot);
     const QPointF minimumCenter(dual.width() * (1.0 - 0.4) * 0.5,
                                 dual.height() * (1.0 - 0.4) * 0.5);
-    for (int i = 0; i < 20; ++i) {
+    for (int i = 0; i < 20; ++i)
         same(XmbZoom::wheelTarget(0.4, 0.4, drift, cursor, dual, second, false), minimumCenter);
-    }
     for (qreal next : {0.99, 0.85, 0.70, 0.55, 0.40}) {
         const QPointF pivoted = XmbZoom::zoomAt(1.0, next, drift, cursor, dual);
         const QPointF result = XmbZoom::wheelTarget(1.0, next, drift, cursor, dual, second, false);
@@ -94,70 +99,10 @@ int main()
          XmbZoom::zoomAt(1.0, 0.70, drift, cursor, dual));
     const QPointF preserved = {1800, 400};
     same(XmbZoom::wheelTarget(0.4, 0.4, preserved, cursor, dual, second, false), minimumCenter);
-    for (int i = 0; i < 20; ++i) {
+    for (int i = 0; i < 20; ++i)
         same(XmbZoom::wheelTarget(0.4, 0.4, preserved, cursor, dual, second, false), minimumCenter);
-    }
-    for (const QSizeF surface : {QSizeF(1920, 1080), dual, QSizeF(1920, 2160)}) {
-        const QRectF full(QPointF(), surface);
-        for (qreal z : {0.4, 0.65, 0.99, 1.0, 1.01, 2.0, 3.5}) {
-            const qreal edge = surface.width() * (1.0 - z);
-            const QPointF centered(edge * 0.5, surface.height() * (1.0 - z) * 0.5);
-            for (const QPointF extreme : {QPointF(-1e9, -1e9), QPointF(1e9, 1e9)}) {
-                const auto legacy = XmbZoom::constrainNavigation(z, extreme, surface);
-                same(legacy, XmbZoom::constrainNavigation(z, extreme, surface, true));
-                const auto limited = XmbZoom::constrainNavigation(z, extreme, surface, false);
-                assert(limited.x() == (extreme.x() < 0 ? std::min(0.0, edge) : std::max(0.0, edge)));
-                assert(limited.y() == legacy.y());
-                same(limited, XmbZoom::constrainNavigation(z, limited, surface, false));
-                same(limited, XmbZoom::constrain(z, extreme, surface, false));
-                same(limited, XmbZoom::constrainNavigation(z, extreme, surface, full, false));
-                same(limited, XmbZoom::constrainNavigation(z,
-                    XmbZoom::constrainNavigation(z, limited, surface, true), surface, false));
-            }
-            for (const QRectF requested : {full, first, second, QRectF(0, 1080, 1920, 1080)}) {
-                const QRectF view = XmbZoom::navigationViewport(surface, requested);
-                for (int i = 0; i <= 20; ++i) {
-                    const QPointF cursor(view.left() + view.width() * i / 20.0,
-                                         view.top() + view.height() * i / 20.0);
-                    const auto legacy = XmbZoom::focusAtCursor(z, cursor, surface, view);
-                    same(legacy, XmbZoom::focusAtCursor(z, cursor, surface, view, true));
-                    const auto focus = XmbZoom::focusAtCursor(z, cursor, surface, view, false);
-                    assert(focus.x() >= std::min(0.0, edge) - 1e-7);
-                    assert(focus.x() <= std::max(0.0, edge) + 1e-7);
-                    assert(focus.y() == legacy.y());
-                    if (z < 1.0)
-                        assert(std::abs((cursor.x() - focus.x()) / z - cursor.x()) < 1e-7);
-                    same(focus, XmbZoom::wheelTarget(z, z, centered, cursor, surface, view, true, true, false));
-                    same(XmbZoom::focusAtCursor(z, cursor, surface, false),
-                         XmbZoom::focusAtCursor(z, cursor, surface, full, false));
-                    for (bool inward : {false, true}) {
-                        const qreal next = std::clamp(z + (inward ? 0.01 : -0.01), 0.4, 3.5);
-                        const auto wheel = XmbZoom::wheelTarget(z, next, focus, cursor, surface,
-                                                                view, inward, false, false);
-                        const QPointF expected = !inward && z <= XmbZoom::minimum
-                            ? QPointF(surface.width() * (1.0 - next) * 0.5,
-                                      surface.height() * (1.0 - next) * 0.5)
-                            : XmbZoom::zoomAt(z, next, focus, cursor, surface, false);
-                        same(wheel, expected);
-                        same(wheel, XmbZoom::constrainNavigation(next, wheel, surface, false));
-                    }
-                    const QPointF expectedMinimum = z <= XmbZoom::minimum
-                        ? QPointF(surface.width() * (1.0 - 0.4) * 0.5,
-                                  surface.height() * (1.0 - 0.4) * 0.5)
-                        : XmbZoom::zoomAt(z, 0.4, focus, cursor, surface, false);
-                    same(XmbZoom::wheelTarget(z, 0.4, focus, cursor, surface, view,
-                                               false, false, false), expectedMinimum);
-                }
-            }
-            const auto left = XmbZoom::focusAtCursor(z, {0, 540}, surface, false);
-            const auto right = XmbZoom::focusAtCursor(z, {surface.width(), 540}, surface, false);
-            assert(std::abs(left.x()) < 1e-7);
-            assert(std::abs(right.x() - edge) < 1e-7);
-        }
-    }
-    same(XmbZoom::focusAtCursor(0.4, {960, 540}, dual, first, false), {576, 324});
-    same(XmbZoom::focusAtCursor(0.4, {3200, 540}, dual, second, false), {1920, 324});
-    same(XmbZoom::focusAtCursor(0.4, {1920, 540}, dual, first, false),
-         XmbZoom::focusAtCursor(0.4, {1920, 540}, dual, second, false));
-    std::cout << "Zoom: legacy/default true unchanged; overscan off real X edges, monitor focus, Y parity and smooth return OK\n";
+
+    same(XmbZoom::focusAtCursor(0.4, {1920, 540}, dual, first), {192, 324});
+    same(XmbZoom::focusAtCursor(0.4, {1920, 540}, dual, second), {2432, 324});
+    std::cout << "Zoom: bounds, cursor pivots and fixed expanded-coverage camera behavior OK\n";
 }

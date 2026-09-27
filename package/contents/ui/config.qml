@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Dialogs
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import "xmbnative" as Native
@@ -47,6 +48,137 @@ Item {
         root.configurationChanged();
     }
 
+    function normalizeHexColor(value) {
+        const text = String(value).trim();
+        return /^#[0-9A-Fa-f]{6}$/.test(text) ? text.toUpperCase() : "";
+    }
+
+    function seedCustomParticleColors() {
+        if (root.cfg_particleCustomColorsInitialized)
+            return;
+        const representatives = [
+            ["#FFFFFF", "#FFFFFF"],
+            ["#7DD0FF", "#7DD0FF"],
+            ["#FF9C3B", "#FF9C3B"],
+            ["#42D5C8", "#9B52FF"]
+        ];
+        const pair = representatives[Math.max(0, Math.min(3, root.cfg_particleColorStyle))];
+        root.cfg_particleCoreColor = pair[0];
+        root.cfg_particleTrailColor = pair[1];
+        root.cfg_particleCustomColorsInitialized = true;
+    }
+
+    function seedCustomFlowColors() {
+        if (root.cfg_flowCustomColorsInitialized)
+            return;
+        const palettes = [
+            ["#FFFFFF", "#FFFFFF", "#FFFFFF"],
+            ["#47E0B8", "#2EFFB3", "#1FC794"],
+            ["#75D6FF", "#4DC7FF", "#339EEB"],
+            ["#FF8C47", "#FF662E", "#EB4738"],
+            ["#FF61E0", "#F03DFF", "#AD33FF"]
+        ];
+        const palette = palettes[Math.max(0, Math.min(4, root.cfg_waveColorPalette))];
+        const uniform = root.cfg_waveColorPalette === 0 || !root.cfg_waveGroupColors;
+        const shared = palette[1];
+        root.cfg_flowUpperColor = uniform ? shared : palette[0];
+        root.cfg_flowCenterColor = shared;
+        root.cfg_flowLowerColor = uniform ? shared : palette[2];
+        root.cfg_flowCustomColorsInitialized = true;
+    }
+
+    function setParticlePaletteColor(name, value) {
+        const color = root.normalizeHexColor(value);
+        if (!color || (name !== "particleCoreColor" && name !== "particleTrailColor"))
+            return false;
+        if (!root.cfg_particleCustomColorsInitialized)
+            root.seedCustomParticleColors();
+        if (name === "particleCoreColor")
+            root.cfg_particleCoreColor = color;
+        else
+            root.cfg_particleTrailColor = color;
+        root.cfg_particleColorStyle = 4;
+        root.cfg_colorPreset = 0;
+        root.configurationChanged();
+        return true;
+    }
+
+    function setFlowPaletteColor(name, value) {
+        const color = root.normalizeHexColor(value);
+        if (!color || !["flowUpperColor", "flowCenterColor", "flowLowerColor"].includes(name))
+            return false;
+        if (!root.cfg_flowCustomColorsInitialized)
+            root.seedCustomFlowColors();
+        if (name === "flowUpperColor")
+            root.cfg_flowUpperColor = color;
+        else if (name === "flowCenterColor")
+            root.cfg_flowCenterColor = color;
+        else
+            root.cfg_flowLowerColor = color;
+        root.cfg_waveColorPalette = 5;
+        root.cfg_colorPreset = 0;
+        root.configurationChanged();
+        return true;
+    }
+
+    component ColorHexEditor: RowLayout {
+        id: editor
+        required property string settingLabel
+        required property string settingName
+        required property string hexValue
+        signal colorEdited(string settingName, string value)
+
+        Kirigami.FormData.label: settingLabel
+
+        function toHex(color) {
+            function byte(value) {
+                return Math.round(Math.max(0, Math.min(1, value)) * 255)
+                    .toString(16).padStart(2, "0").toUpperCase();
+            }
+            return "#" + byte(color.r) + byte(color.g) + byte(color.b);
+        }
+
+        Button {
+            Layout.preferredWidth: 42
+            Layout.preferredHeight: 30
+            Accessible.name: editor.settingLabel
+            contentItem: Rectangle {
+                color: /^#[0-9A-Fa-f]{6}$/.test(editor.hexValue) ? editor.hexValue : "#FFFFFF"
+                border.width: 1
+                border.color: Kirigami.Theme.textColor
+                radius: 3
+            }
+            onClicked: colorDialog.open()
+
+            ColorDialog {
+                id: colorDialog
+                title: editor.settingLabel
+                selectedColor: /^#[0-9A-Fa-f]{6}$/.test(editor.hexValue)
+                    ? editor.hexValue : "#FFFFFF"
+                onAccepted: editor.colorEdited(editor.settingName, editor.toHex(selectedColor))
+            }
+        }
+
+        TextField {
+            id: hexField
+            Layout.preferredWidth: 100
+            maximumLength: 7
+            validator: RegularExpressionValidator { regularExpression: /^#[0-9A-Fa-f]{6}$/ }
+            onEditingFinished: {
+                if (acceptableInput)
+                    editor.colorEdited(editor.settingName, text.toUpperCase());
+                else
+                    text = editor.hexValue;
+            }
+        }
+        Binding {
+            target: hexField
+            property: "text"
+            value: editor.hexValue
+            when: !hexField.activeFocus
+        }
+    }
+
     property int cfg_quality: wallpaperConfiguration ? (wallpaperConfiguration.quality ?? 3) : 3
     property int cfg_targetFps: wallpaperConfiguration ? (wallpaperConfiguration.targetFps ?? 120) : 120
     property int cfg_particleCount: wallpaperConfiguration ? (wallpaperConfiguration.particleCount ?? 12000) : 12000
@@ -63,7 +195,6 @@ Item {
     property int cfg_centerFlowCount: wallpaperConfiguration ? (wallpaperConfiguration.centerFlowCount ?? 0) : 0
     property int cfg_lowerFlowCount: wallpaperConfiguration ? (wallpaperConfiguration.lowerFlowCount ?? 1) : 1
     property bool cfg_linkAcrossScreens: wallpaperConfiguration ? (wallpaperConfiguration.linkAcrossScreens ?? false) : false
-    property bool cfg_horizontalOverscan: wallpaperConfiguration ? (wallpaperConfiguration.horizontalOverscan ?? true) : true
     property bool cfg_multiscreenDebug: wallpaperConfiguration ? (wallpaperConfiguration.multiscreenDebug ?? false) : false
     property bool cfg_interactionEnabled: wallpaperConfiguration ? (wallpaperConfiguration.interactionEnabled ?? true) : true
     property int cfg_pointerFollowMode: wallpaperConfiguration ? (wallpaperConfiguration.pointerFollowMode ?? 1) : 1
@@ -84,6 +215,13 @@ Item {
     property double cfg_flowColorSaturation: wallpaperConfiguration ? (wallpaperConfiguration.flowColorSaturation ?? 1.0) : 1.0
     property double cfg_flowColorBrightness: wallpaperConfiguration ? (wallpaperConfiguration.flowColorBrightness ?? 1.0) : 1.0
     property bool cfg_flowColorAnimation: wallpaperConfiguration ? (wallpaperConfiguration.flowColorAnimation ?? false) : false
+    property bool cfg_particleCustomColorsInitialized: wallpaperConfiguration ? (wallpaperConfiguration.particleCustomColorsInitialized ?? false) : false
+    property bool cfg_flowCustomColorsInitialized: wallpaperConfiguration ? (wallpaperConfiguration.flowCustomColorsInitialized ?? false) : false
+    property string cfg_particleCoreColor: wallpaperConfiguration ? String(wallpaperConfiguration.particleCoreColor ?? "#FFFFFF") : "#FFFFFF"
+    property string cfg_particleTrailColor: wallpaperConfiguration ? String(wallpaperConfiguration.particleTrailColor ?? "#FFFFFF") : "#FFFFFF"
+    property string cfg_flowUpperColor: wallpaperConfiguration ? String(wallpaperConfiguration.flowUpperColor ?? "#FFFFFF") : "#FFFFFF"
+    property string cfg_flowCenterColor: wallpaperConfiguration ? String(wallpaperConfiguration.flowCenterColor ?? "#FFFFFF") : "#FFFFFF"
+    property string cfg_flowLowerColor: wallpaperConfiguration ? String(wallpaperConfiguration.flowLowerColor ?? "#FFFFFF") : "#FFFFFF"
     property bool cfg_pauseWhenHidden: wallpaperConfiguration ? (wallpaperConfiguration.pauseWhenHidden ?? true) : true
     property bool cfg_renderingPaused: wallpaperConfiguration ? (wallpaperConfiguration.renderingPaused ?? false) : false
 
@@ -184,25 +322,87 @@ Item {
             }
             ComboBox {
                 Kirigami.FormData.label: i18n("Particle colors:")
-                model: [i18n("Original"), i18n("Cool"), i18n("Warm"), i18n("Rainbow")]
+                model: [i18n("Original"), i18n("Cool"), i18n("Warm"), i18n("Rainbow"), i18n("Custom")]
                 currentIndex: root.cfg_particleColorStyle
-                onActivated: { root.cfg_particleColorStyle = index; root.cfg_colorPreset = 0; root.configurationChanged() }
+                onActivated: index => {
+                    if (index === 4)
+                        root.seedCustomParticleColors();
+                    root.cfg_particleColorStyle = index;
+                    root.cfg_colorPreset = 0;
+                    root.configurationChanged();
+                }
+            }
+            ColorHexEditor {
+                settingLabel: i18n("Particle core color:")
+                settingName: "particleCoreColor"
+                hexValue: root.cfg_particleCoreColor
+                enabled: root.cfg_particleColorStyle === 4 && !root.cfg_linkFlowParticleColors
+                onColorEdited: (name, value) => root.setParticlePaletteColor(name, value)
+            }
+            ColorHexEditor {
+                settingLabel: i18n("Particle trail color:")
+                settingName: "particleTrailColor"
+                hexValue: root.cfg_particleTrailColor
+                enabled: root.cfg_particleColorStyle === 4 && !root.cfg_linkFlowParticleColors
+                onColorEdited: (name, value) => root.setParticlePaletteColor(name, value)
+            }
+            Label {
+                Layout.fillWidth: true
+                text: root.cfg_linkFlowParticleColors
+                    ? i18n("Particle colors follow the selected flow palette while linking is enabled.")
+                    : i18n("On first use, Custom copies a representative of the current palette; later visits restore saved hex colors. Core applies in both simulations; trail color is used in volumetric 3D.")
+                wrapMode: Text.WordWrap
+                color: Kirigami.Theme.disabledTextColor
             }
             ComboBox {
                 Kirigami.FormData.label: i18n("Wave colors:")
-                model: [i18n("Original"), i18n("Aurora"), i18n("Ice"), i18n("Sunset"), i18n("Neon")]
+                model: [i18n("Original"), i18n("Aurora"), i18n("Ice"), i18n("Sunset"), i18n("Neon"), i18n("Custom")]
                 currentIndex: root.cfg_waveColorPalette
-                onActivated: { root.cfg_waveColorPalette = index; root.cfg_colorPreset = 0; root.configurationChanged() }
+                onActivated: index => {
+                    if (index === 5)
+                        root.seedCustomFlowColors();
+                    root.cfg_waveColorPalette = index;
+                    root.cfg_colorPreset = 0;
+                    root.configurationChanged();
+                }
+            }
+            ColorHexEditor {
+                settingLabel: i18n("Upper flow color:")
+                settingName: "flowUpperColor"
+                hexValue: root.cfg_flowUpperColor
+                enabled: root.cfg_waveColorPalette === 5
+                onColorEdited: (name, value) => root.setFlowPaletteColor(name, value)
+            }
+            ColorHexEditor {
+                settingLabel: i18n("Center flow color:")
+                settingName: "flowCenterColor"
+                hexValue: root.cfg_flowCenterColor
+                enabled: root.cfg_waveColorPalette === 5
+                onColorEdited: (name, value) => root.setFlowPaletteColor(name, value)
+            }
+            ColorHexEditor {
+                settingLabel: i18n("Lower flow color:")
+                settingName: "flowLowerColor"
+                hexValue: root.cfg_flowLowerColor
+                enabled: root.cfg_waveColorPalette === 5
+                onColorEdited: (name, value) => root.setFlowPaletteColor(name, value)
+            }
+            Label {
+                Layout.fillWidth: true
+                text: i18n("Custom colors are copied from the current palette on first use. Upper, center and lower colors are saved independently; editing one swatch selects Custom and preserves the others.")
+                wrapMode: Text.WordWrap
+                color: Kirigami.Theme.disabledTextColor
             }
             CheckBox {
                 Kirigami.FormData.label: i18n("Flow band colors:")
                 text: i18n("Distinct upper, center and lower flow accents")
+                enabled: root.cfg_waveColorPalette !== 5
                 checked: root.cfg_waveGroupColors
                 onToggled: { root.cfg_waveGroupColors = checked; root.cfg_colorPreset = 0; root.configurationChanged() }
             }
             Label {
                 Layout.fillWidth: true
-                text: i18n("Uses related shades within the selected non-Original wave palette; Original colors remain unchanged.")
+                text: i18n("For curated palettes, distinct upper, center and lower flow accents are optional. Custom always uses its three saved colors independently.")
                 wrapMode: Text.WordWrap
                 color: Kirigami.Theme.disabledTextColor
             }
@@ -214,7 +414,7 @@ Item {
             }
             Label {
                 Layout.fillWidth: true
-                text: i18n("Maps Aurora/Ice to Cool, Sunset to Warm and Neon to Rainbow. Your saved particle palette is retained and used again when linking is off.")
+                text: i18n("Maps Aurora/Ice to Cool, Sunset to Warm and Neon to Rainbow. For Custom, center flow color feeds particle core and lower flow color feeds trail. Turning linking off restores the saved particle palette.")
                 wrapMode: Text.WordWrap
                 color: Kirigami.Theme.disabledTextColor
             }
@@ -437,8 +637,8 @@ Item {
                 Slider {
                     id: zoomSlider
                     Layout.preferredWidth: 260
-                    from: root.cfg_horizontalOverscan ? 0.40 : 1.0; to: 3.50; stepSize: 0.05
-                    value: root.cfg_horizontalOverscan ? root.cfg_zoom : Math.max(1.0, root.cfg_zoom)
+                    from: 0.40; to: 3.50; stepSize: 0.05
+                    value: root.cfg_zoom
                     onMoved: {
                         root.cfg_zoom = value
                         root.configurationChanged()
@@ -523,16 +723,6 @@ Item {
                 checked: root.cfg_linkAcrossScreens
                 onToggled: {
                     root.cfg_linkAcrossScreens = checked
-                    root.configurationChanged()
-                }
-            }
-
-            CheckBox {
-                Kirigami.FormData.label: i18n("Horizontal overscan:")
-                text: i18n("Extend waves and particles beyond the desktop edges")
-                checked: root.cfg_horizontalOverscan
-                onToggled: {
-                    root.cfg_horizontalOverscan = checked
                     root.configurationChanged()
                 }
             }

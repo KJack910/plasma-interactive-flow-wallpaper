@@ -7,6 +7,7 @@
 #include "splinetexture.h"
 #include "splinetexturegpu.h"
 #include "particlegeometry.h"
+#include "palettecolor.h"
 
 #include <QEvent>
 #include <QWheelEvent>
@@ -49,10 +50,17 @@ namespace
                 return 2; // Warm
             case 4: // Neon
                 return 3; // Rainbow
+            case 5: // Custom flow colors
+                return 4; // Custom particle colors
             case 0:
             default:
                 return 0; // Original
         }
+    }
+
+    QString normalizedHexColor(const QString &value)
+    {
+        return XmbPaletteColor::isHexRgb(value) ? value.toUpper() : QStringLiteral("#FFFFFF");
     }
 
     constexpr int kSplineTexW = XmbSpline::width;
@@ -289,6 +297,9 @@ uniform float uFlowColorSaturation;
 uniform float uFlowColorBrightness;
 uniform bool uFlowColorAnimation;
 uniform float uFlowColorAnimationTime;
+uniform vec3 uFlowUpperColor;
+uniform vec3 uFlowCenterColor;
+uniform vec3 uFlowLowerColor;
 void main() {
     vec3 dx = dFdx(vPos);
     vec3 dy = dFdy(vPos);
@@ -313,6 +324,10 @@ void main() {
         case 4: // Neon
             paletteColor = uWaveGroupColors && uWaveGroup == 0 ? vec3(1.00, 0.38, 0.88)
                 : (uWaveGroupColors && uWaveGroup == 2 ? vec3(0.68, 0.20, 1.00) : vec3(0.94, 0.24, 1.00));
+            break;
+        case 5: // User-editable group colors
+            paletteColor = uWaveGroup == 0 ? uFlowUpperColor
+                : (uWaveGroup == 2 ? uFlowLowerColor : uFlowCenterColor);
             break;
         case 0:
         default: paletteColor = vec3(1.0); break; // Original: neutral white
@@ -374,6 +389,8 @@ uniform int uRenderStyle;
 uniform int uParticleStyle;
 uniform int uParticleSimulation;
 uniform int uParticleColorStyle;
+uniform vec3 uParticleCoreColor;
+uniform vec3 uParticleTrailColor;
 uniform float uTrailLength;
 uniform int uTrailPass;
 uniform float uFlowGroupOffset;
@@ -449,7 +466,9 @@ void main() {
     float trailAge = (uParticleSimulation == 1) ? aTrailAge * uTrailLength : 0.0;
     float time = uTime * flowSpeed - trailAge * 0.42;
     float interactionAge = mix(0.45, 1.0, exp(-trailAge * 1.8));
-    vParticleColor = particleTint(uParticleColorStyle, aSeed, uTime);
+    vParticleColor = uParticleColorStyle == 4
+        ? (uTrailPass == 1 ? uParticleTrailColor : uParticleCoreColor)
+        : particleTint(uParticleColorStyle, aSeed, uTime);
 
     // Every particle belongs to one of the active XMB flow lanes.
     int lane = min(totalFlows - 1,
@@ -734,7 +753,6 @@ public:
     void synchronize(QQuickFramebufferObject *item) override
     {
         auto *src = static_cast<XmbRendererItem *>(item);
-        m_horizontalOverscan = src->m_horizontalOverscan;
         m_quality = src->m_quality;
         m_meshResolution = src->meshResolution();
         m_particleCount = src->m_particleCount;
@@ -792,6 +810,11 @@ public:
         m_flowColorSaturation = src->m_flowColorSaturation;
         m_flowColorBrightness = src->m_flowColorBrightness;
         m_flowColorAnimation = src->m_flowColorAnimation;
+        m_particleCoreColor = src->m_particleCoreColor;
+        m_particleTrailColor = src->m_particleTrailColor;
+        m_flowUpperColor = src->m_flowUpperColor;
+        m_flowCenterColor = src->m_flowCenterColor;
+        m_flowLowerColor = src->m_flowLowerColor;
         m_flowGroupOffset = float(src->m_flowGroupOffset);
         m_flowSpacing = float(src->m_flowSpacing);
         m_viewportOriginPx = src->m_viewportOriginPx;
@@ -1001,20 +1024,20 @@ private:
     void ensureGrid()
     {
         const qreal horizontalSpan = m_virtualSizePx.width() / std::max<qreal>(1.0, m_referenceSizePx.width());
-        const int resX = XmbMesh::horizontalResolution(m_meshResolution, horizontalSpan, m_horizontalOverscan);
+        // The wave source lattice covers the complete zoom/navigation envelope
+        // The fixed expanded source domain is clipped by the output FBO.
+        const int resX = XmbMesh::horizontalResolution(m_meshResolution, horizontalSpan);
         const int resY = XmbQuality::verticalResolution(m_quality);
         if (m_grid.resolutionX == resX && m_grid.resolutionY == resY && m_grid.vao)
             return;
         cleanupGrid();
-
-        const auto verts = XmbMesh::gridVertices(resX, resY);
 
         m_gl->glGenVertexArrays(1, &m_grid.vao);
         m_gl->glGenBuffers(1, &m_grid.vbo);
         m_gl->glGenBuffers(1, &m_grid.ibo);
         m_gl->glBindVertexArray(m_grid.vao);
         m_gl->glBindBuffer(GL_ARRAY_BUFFER, m_grid.vbo);
-        m_gl->glBufferData(GL_ARRAY_BUFFER, GLsizeiptr(verts.size() * sizeof(float)), verts.data(), GL_STATIC_DRAW);
+        m_gl->glBufferData(GL_ARRAY_BUFFER, 0, nullptr, GL_DYNAMIC_DRAW);
         m_gl->glEnableVertexAttribArray(0);
         m_gl->glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 2 * sizeof(float), nullptr);
         m_gl->glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_grid.ibo);
@@ -1044,7 +1067,7 @@ private:
             zoom, m_zoomOffsetPx.x(), m_viewportOriginPx.x(),
             m_viewportSizePx.width(), width, m_referenceSizePx.width(),
             m_interactionRadius, m_pointerStrength, sceneTranslationX);
-        const auto columns = XmbMesh::visibleColumns(visible, width, resX, m_horizontalOverscan);
+        const auto columns = XmbMesh::visibleColumns(visible, width, resX);
         const int first = columns.first;
         const int last = columns.last;
         if (first < 0)
@@ -1055,8 +1078,15 @@ private:
         }
         if (first == m_grid.firstColumn && last == m_grid.lastColumn)
             return;
-        const auto indices = XmbMesh::gridIndices(resX, m_grid.resolutionY, first, last);
+        const int compactColumns = last - first + 1;
+        const auto vertices = XmbMesh::gridVertices(resX, m_grid.resolutionY, first, last);
+        const auto indices = XmbMesh::gridIndices(compactColumns, m_grid.resolutionY,
+                                                   0, compactColumns - 1);
         m_gl->glBindVertexArray(m_grid.vao);
+        m_gl->glBindBuffer(GL_ARRAY_BUFFER, m_grid.vbo);
+        m_gl->glBufferData(GL_ARRAY_BUFFER,
+                           GLsizeiptr(vertices.size() * sizeof(float)),
+                           vertices.data(), GL_DYNAMIC_DRAW);
         m_gl->glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_grid.ibo);
         m_gl->glBufferData(GL_ELEMENT_ARRAY_BUFFER,
                            GLsizeiptr(indices.size() * sizeof(quint32)),
@@ -1209,6 +1239,9 @@ private:
         m_waveProgram.setUniformValue("uFlowColorBrightness", float(m_flowColorBrightness));
         m_waveProgram.setUniformValue("uFlowColorAnimation", m_flowColorAnimation);
         m_waveProgram.setUniformValue("uFlowColorAnimationTime", float(m_waveTime));
+        m_waveProgram.setUniformValue("uFlowUpperColor", XmbPaletteColor::toVector3D(m_flowUpperColor));
+        m_waveProgram.setUniformValue("uFlowCenterColor", XmbPaletteColor::toVector3D(m_flowCenterColor));
+        m_waveProgram.setUniformValue("uFlowLowerColor", XmbPaletteColor::toVector3D(m_flowLowerColor));
         m_waveProgram.setUniformValue("uPointer", QVector2D(float(m_pointer.x()), float(m_pointer.y())));
         m_waveProgram.setUniformValue("uFlow", m_flow);
         m_waveProgram.setUniformValue("uViewport", QVector2D(float(m_viewportLogical.width()), float(m_viewportLogical.height())));
@@ -1220,7 +1253,7 @@ private:
         m_waveProgram.setUniformValue("uRenderStyle", m_renderStyle);
         m_waveProgram.setUniformValue("uSafeRect", QVector4D(0.f, 0.f, 0.f, 0.f));
         m_waveProgram.setUniformValue("uProtected", 0.f);
-        const auto domain = XmbMesh::sourceDomain(m_horizontalOverscan);
+        const auto domain = XmbMesh::sourceDomain();
         m_waveProgram.setUniformValue("uHorizontalDomain", QVector2D(float(domain.left), float(domain.right)));
         m_waveProgram.setUniformValue("uZoom", float(m_zoom));
         m_waveProgram.setUniformValue("uZoomOffsetPx", m_zoomOffsetPx);
@@ -1411,12 +1444,23 @@ private:
         const int effectiveParticlePalette = m_linkFlowParticleColors
             ? flowParticlePalette(m_waveColorPalette) : m_particleColorStyle;
         m_particleProgram.setUniformValue("uParticleColorStyle", effectiveParticlePalette);
+        QVector3D particleCoreColor = XmbPaletteColor::toVector3D(m_particleCoreColor);
+        QVector3D particleTrailColor = XmbPaletteColor::toVector3D(m_particleTrailColor);
+        if (m_linkFlowParticleColors && m_waveColorPalette == 5) {
+            particleCoreColor = XmbPaletteColor::toVector3D(m_flowCenterColor);
+            particleTrailColor = XmbPaletteColor::toVector3D(m_flowLowerColor);
+        }
+        m_particleProgram.setUniformValue("uParticleCoreColor", particleCoreColor);
+        m_particleProgram.setUniformValue("uParticleTrailColor", particleTrailColor);
         m_particleProgram.setUniformValue("uTrailIntensity", float(m_trailIntensity));
         m_particleProgram.setUniformValue("uTrailLength", float(m_trailLength));
         m_particleProgram.setUniformValue("uTrailPass", 0);
         m_particleProgram.setUniformValue("uSafeRect", QVector4D(0.f, 0.f, 0.f, 0.f));
         m_particleProgram.setUniformValue("uProtected", 0.f);
-        const auto domain = XmbMesh::sourceDomain(m_horizontalOverscan);
+        // The particle field shares the expanded global source domain with the
+        // waves. At zoom-out, [0, 1] would shrink particle coverage to a centered
+        // band; the framebuffer clips the shared domain to each physical output.
+        const auto domain = XmbMesh::sourceDomain();
         m_particleProgram.setUniformValue("uHorizontalDomain", QVector2D(float(domain.left), float(domain.right)));
         m_particleProgram.setUniformValue("uZoom", float(m_zoom));
         m_particleProgram.setUniformValue("uZoomOffsetPx", m_zoomOffsetPx);
@@ -1532,7 +1576,6 @@ private:
     QSizeF m_viewportSizePx = QSizeF(1.0, 1.0);
     QSizeF m_virtualSizePx = QSizeF(1.0, 1.0);
     QSizeF m_referenceSizePx = QSizeF(1.0, 1.0);
-    bool m_horizontalOverscan = true;
     bool m_multiscreenDebug = false;
     int m_upperFlowCount = 1;
     int m_centerFlowCount = 0;
@@ -1548,6 +1591,11 @@ private:
     qreal m_trailLength = 1.0;
     int m_particleColorStyle = 0;
     int m_waveColorPalette = 0;
+    QString m_particleCoreColor = QStringLiteral("#FFFFFF");
+    QString m_particleTrailColor = QStringLiteral("#FFFFFF");
+    QString m_flowUpperColor = QStringLiteral("#FFFFFF");
+    QString m_flowCenterColor = QStringLiteral("#FFFFFF");
+    QString m_flowLowerColor = QStringLiteral("#FFFFFF");
     bool m_waveGroupColors = false;
     bool m_linkFlowParticleColors = false;
     qreal m_flowColorGradient = 0.0;
@@ -1882,11 +1930,13 @@ bool XmbRendererItem::eventFilter(QObject *watched, QEvent *event)
                     m_linkAcrossScreens ? m_virtualSizePx.height() : height());
                 const QPointF cursor = pivotPos;
                 m_zoomViewport = activeViewport;
+                // The extended source coverage and its established camera limits are fixed defaults.
                 const QPointF destination = XmbZoom::wheelTarget(
                     m_targetZoom, requestedZoom,
-                    XmbZoom::constrainNavigation(m_targetZoom, m_targetZoomOffset, surfaceSize, m_horizontalOverscan),
+                    XmbZoom::constrainNavigation(m_targetZoom, m_targetZoomOffset,
+                                                 surfaceSize),
                     cursor, surfaceSize, activeViewport,
-                    steps > 0.0, navigateOnly, m_horizontalOverscan);
+                    steps > 0.0, navigateOnly);
                 if (qFuzzyCompare(requestedZoom, m_targetZoom)
                     && std::hypot(destination.x() - m_targetZoomOffset.x(),
                                   destination.y() - m_targetZoomOffset.y()) < 0.01)
@@ -1960,10 +2010,12 @@ void XmbRendererItem::tick()
     if (m_baseZoomNeedsCentering)
     {
         const QRectF desktop(QPointF(), surfaceSize);
-        m_targetZoomOffset = XmbZoom::focusAtCursor(m_targetZoom, desktop.center(), surfaceSize, m_zoomViewport, m_horizontalOverscan);
+        m_targetZoomOffset = XmbZoom::focusAtCursor(m_targetZoom, desktop.center(),
+            surfaceSize, m_zoomViewport);
         m_baseZoomNeedsCentering = false;
     }
-    m_targetZoomOffset = XmbZoom::constrainNavigation(m_targetZoom, m_targetZoomOffset, surfaceSize, m_horizontalOverscan);
+    m_targetZoomOffset = XmbZoom::constrainNavigation(
+        m_targetZoom, m_targetZoomOffset, surfaceSize);
     m_zoom += (m_targetZoom - m_zoom) * zoomEase;
     m_zoomOffset += (m_targetZoomOffset - m_zoomOffset) * zoomEase;
     if (std::abs(m_targetZoom - m_zoom) < 0.0005)
@@ -1973,9 +2025,8 @@ void XmbRendererItem::tick()
     {
         m_zoomOffset = m_targetZoomOffset;
     }
-    // Clamp after both interpolation and snapping. Clamping before the final
-    // snap can leave a small but visible overshoot at the virtual edge.
-    m_zoomOffset = XmbZoom::constrainNavigation(m_zoom, m_zoomOffset, surfaceSize, m_horizontalOverscan);
+    m_zoomOffset = XmbZoom::constrainNavigation(
+        m_zoom, m_zoomOffset, surfaceSize);
 
     update();
 }
@@ -2128,18 +2179,6 @@ void XmbRendererItem::setLinkAcrossScreens(bool value)
     update();
 }
 
-void XmbRendererItem::setHorizontalOverscan(bool value)
-{
-    if (m_horizontalOverscan == value)
-        return;
-    m_horizontalOverscan = value;
-    updateDesktopGeometry();
-    m_zoomOffset = XmbZoom::constrainNavigation(m_zoom, m_zoomOffset, m_virtualSizePx, m_horizontalOverscan);
-    m_targetZoomOffset = XmbZoom::constrainNavigation(m_targetZoom, m_targetZoomOffset, m_virtualSizePx, m_horizontalOverscan);
-    emit horizontalOverscanChanged();
-    update();
-}
-
 void XmbRendererItem::setMultiscreenDebug(bool value)
 {
     if (m_multiscreenDebug == value)
@@ -2253,7 +2292,7 @@ void XmbRendererItem::setTrailLength(qreal value)
 
 void XmbRendererItem::setParticleColorStyle(int value)
 {
-    value = std::clamp(value, 0, 3);
+    value = std::clamp(value, 0, 4);
     if (m_particleColorStyle == value)
         return;
     m_particleColorStyle = value;
@@ -2263,7 +2302,7 @@ void XmbRendererItem::setParticleColorStyle(int value)
 
 void XmbRendererItem::setWaveColorPalette(int value)
 {
-    value = std::clamp(value, 0, 4);
+    value = std::clamp(value, 0, 5);
     if (m_waveColorPalette == value)
         return;
     m_waveColorPalette = value;
@@ -2322,6 +2361,56 @@ void XmbRendererItem::setFlowColorAnimation(bool value)
         return;
     m_flowColorAnimation = value;
     emit flowColorAnimationChanged();
+    update();
+}
+
+void XmbRendererItem::setParticleCoreColor(const QString &value)
+{
+    const QString color = normalizedHexColor(value);
+    if (m_particleCoreColor == color)
+        return;
+    m_particleCoreColor = color;
+    emit particleCoreColorChanged();
+    update();
+}
+
+void XmbRendererItem::setParticleTrailColor(const QString &value)
+{
+    const QString color = normalizedHexColor(value);
+    if (m_particleTrailColor == color)
+        return;
+    m_particleTrailColor = color;
+    emit particleTrailColorChanged();
+    update();
+}
+
+void XmbRendererItem::setFlowUpperColor(const QString &value)
+{
+    const QString color = normalizedHexColor(value);
+    if (m_flowUpperColor == color)
+        return;
+    m_flowUpperColor = color;
+    emit flowUpperColorChanged();
+    update();
+}
+
+void XmbRendererItem::setFlowCenterColor(const QString &value)
+{
+    const QString color = normalizedHexColor(value);
+    if (m_flowCenterColor == color)
+        return;
+    m_flowCenterColor = color;
+    emit flowCenterColorChanged();
+    update();
+}
+
+void XmbRendererItem::setFlowLowerColor(const QString &value)
+{
+    const QString color = normalizedHexColor(value);
+    if (m_flowLowerColor == color)
+        return;
+    m_flowLowerColor = color;
+    emit flowLowerColorChanged();
     update();
 }
 
@@ -2425,8 +2514,8 @@ void XmbRendererItem::resetAnimation()
         m_linkAcrossScreens ? m_virtualSizePx.width() : width(),
         m_linkAcrossScreens ? m_virtualSizePx.height() : height());
     const QPointF center = QPointF(surfaceSize.width() * 0.5, surfaceSize.height() * 0.5);
-    m_zoomOffset = XmbZoom::focusAtCursor(m_zoom, center, surfaceSize, m_zoomViewport, m_horizontalOverscan);
-    m_targetZoomOffset = XmbZoom::focusAtCursor(m_targetZoom, center, surfaceSize, m_zoomViewport, m_horizontalOverscan);
+    m_zoomOffset = XmbZoom::focusAtCursor(m_zoom, center, surfaceSize, m_zoomViewport);
+    m_targetZoomOffset = XmbZoom::focusAtCursor(m_targetZoom, center, surfaceSize, m_zoomViewport);
     m_baseZoomNeedsCentering = false;
     update();
 }

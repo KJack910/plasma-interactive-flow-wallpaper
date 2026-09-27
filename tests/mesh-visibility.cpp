@@ -68,24 +68,20 @@ int main()
         for (double span : {1.0, world / 1920.0, 20.0}) {
             const int legacy = std::clamp(int(std::ceil(quality * span * 2.0)), quality, 4096);
             assert(XmbMesh::horizontalResolution(quality, span) == legacy);
-            assert(XmbMesh::horizontalResolution(quality, span, true) == legacy);
-            const int limited = XmbMesh::horizontalResolution(quality, span, false);
-            assert(limited - 1 >= (legacy - 1) / 4.0);
-            assert(limited - 1 < (legacy - 1) / 4.0 + 1.0);
         }
     }
-    for (bool overscan : {true, false}) {
-        const auto domain = XmbMesh::sourceDomain(overscan);
-        assert(domain.left == (overscan ? -1.5 : 0.0));
-        assert(domain.right == (overscan ? 2.5 : 1.0));
-        const int resolution = XmbMesh::horizontalResolution(220, world / 1920.0, overscan);
+    {
+        const auto domain = XmbMesh::sourceDomain();
+        assert(domain.left == -1.5);
+        assert(domain.right == 2.5);
+        const int resolution = XmbMesh::horizontalResolution(220, world / 1920.0);
         for (double zoom : {0.4, 0.65, 1.0, 2.0, 3.5}) {
             for (double offset : {0.0, world * (1.0 - zoom) * 0.5, world * (1.0 - zoom)}) {
                 for (const auto viewport : {std::pair{0.0, 1920.0}, std::pair{1920.0, 2560.0}}) {
                     for (double translation : {-world * 0.5, 0.0, world * 0.5}) {
                         const auto visible = XmbMesh::visibleWorldWindow(zoom, offset,
                             viewport.first, viewport.second, world, 1920.0, 2.5, 3.28, translation);
-                        const auto columns = XmbMesh::visibleColumns(visible, world, resolution, overscan);
+                        const auto columns = XmbMesh::visibleColumns(visible, world, resolution);
                         if (columns.first < 0) {
                             assert(visible.right < domain.left * world || visible.left > domain.right * world);
                             continue;
@@ -123,9 +119,33 @@ int main()
                 }
             }
         }
-        const auto empty = XmbMesh::visibleColumns({world * 3, world * 4}, world, resolution, overscan);
+        const auto empty = XmbMesh::visibleColumns({world * 3, world * 4}, world, resolution);
         assert(empty.first == -1 && empty.last == -1);
     }
+    // Waves and particles use one fixed expanded source domain.
+    constexpr double zoomWorld = 4480.0;
+    const auto sharedRenderDomain = XmbMesh::sourceDomain();
+    assert(sharedRenderDomain.left == -1.5 && sharedRenderDomain.right == 2.5);
+    for (double zoom : {0.40, 0.65, 1.0, 2.0, 3.5}) {
+        const double minimumOffset = std::min(0.0, zoomWorld * (1.0 - zoom));
+        const double maximumOffset = std::max(0.0, zoomWorld * (1.0 - zoom));
+        for (double offset : {minimumOffset, (minimumOffset + maximumOffset) * 0.5, maximumOffset}) {
+            for (const auto viewport : {std::pair{0.0, 1920.0},
+                                        std::pair{1920.0, 2560.0}}) {
+                const double sourceLeft = (viewport.first - offset) / zoom;
+                const double sourceRight = (viewport.first + viewport.second - offset) / zoom;
+                assert(sourceLeft >= sharedRenderDomain.left * zoomWorld - 1e-7);
+                assert(sourceRight <= sharedRenderDomain.right * zoomWorld + 1e-7);
+            }
+        }
+    }
+    const auto zoomOutViewport = XmbMesh::visibleWorldWindow(
+        0.40, zoomWorld * 0.30, 0.0, zoomWorld, zoomWorld, 1920.0, 1.0, 0.0);
+    assert(zoomOutViewport.left < 0.0);
+    assert(zoomOutViewport.right > zoomWorld);
+    assert(zoomOutViewport.left >= sharedRenderDomain.left * zoomWorld);
+    assert(zoomOutViewport.right <= sharedRenderDomain.right * zoomWorld);
+
     const auto clip = XmbMesh::horizontalClip(0.4, 1344, world, 1920, 2560, 3200);
     assert(clip.left == 0 && clip.right == 1520);
     std::cout << "Mesh: perspective visibility, source domains, density and horizontal-only clipping OK\n";

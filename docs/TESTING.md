@@ -13,6 +13,7 @@ The CTest suite covers:
   cannot create an OpenGL 3.3 context);
 - output visibility and pause behavior;
 - the QML-to-native configuration contract;
+- custom color parsing and neutral fallback for invalid hex strings;
 - the KWin power-save bridge and render-pause contract;
 - dynamic KScreen topology parsing, including negative coordinates.
 
@@ -39,18 +40,20 @@ python3 tests/test-kscreen-topology.py
 6. Check pointer hover, press and release behavior.
 7. Check wheel zoom, minimum/maximum limits and sensitivity.
 8. Check mesh and particle presets.
-9. On multiple monitors, enable the `Multiscreen` option and inspect the runtime topology with `scripts/multiscreen-diagnose.sh`.
-10. Run `scripts/multiscreen-diagnose.sh` and verify that it reports the actual output names, rectangles and virtual bounds.
-11. Confirm grid continuity at monitor seams, including unequal and vertically offset outputs.
-12. Toggle `Energy saving` off; verify that a fully covered output keeps rendering, then enable it and verify the covered-output pause resumes.
-13. Toggle `Horizontal overscan` off and verify complete rendering at each output edge at base zoom 1.0; the Base zoom control must clamp to 1.0 in this mode. Enable overscan to restore the 0.40–3.50 range and verify waves/particles can continue past horizontal desktop bounds.
-14. Run `scripts/diagnose.sh` and inspect the `plasmashell` log.
-15. Confirm the default trail intensity/density/length are 1.00× and the `Original` palette keeps the existing appearance; verify trail controls in volumetric 3D and color palettes in both simulations.
-16. Apply each color preset and verify it changes only flow/particle color settings; flow speed, geometry/count, quality and FPS must remain unchanged. Selecting `Custom` must retain the current values, and manually editing any color control must mark the preset `Custom` without reverting the edit.
-17. With a non-Original flow palette, toggle upper/center/lower accents and verify the three regions use related colors. Toggle palette linking and confirm Aurora/Ice map to Cool, Sunset to Warm and Neon to Rainbow; turning linking off restores the separately saved particle palette.
-18. Vary flow highlight, saturation and brightness at minimum/default/maximum; verify they affect waves only. Enable hue animation and confirm a slow 60-second cycle; Original stays white and animation is off by default.
-19. Vary trail density and verify only the number of trails changes; the configured particle population must remain unchanged. Check intensity and length at their minimum, default and maximum values.
-20. For optional GPU attribution, start `plasmashell` with `XMB_PARTICLE_GPU_TIMERS=1` in its environment and inspect the log for separate asynchronous sprite/trail averages. The values are per output and diagnostic, not a substitute for repeatable A/B timing.
+9. Confirm the default trail intensity/density/length are 1.00× and the `Original` palette keeps the existing appearance; verify trail controls in volumetric 3D and color palettes in both simulations.
+10. Apply each color preset and verify it changes only flow/particle color settings; flow speed, geometry/count, quality and FPS must remain unchanged. Selecting `Custom` must retain the current values, and manually editing any color control must mark the preset `Custom` without reverting the edit.
+11. In the particle color selector, choose `Custom`; confirm the first use copies a representative of the current palette, then choose separate core and trail colors with both the compact swatch dialog and `#RRGGBB` fields. Check the core color in both simulations and the trail color in volumetric 3D. Switch to a curated palette and back to `Custom`; confirm the saved custom values return.
+12. In the wave color selector, choose `Custom`; confirm upper, center and lower group colors are independently editable and persistent. Editing one group must preserve the other two. With palette linking enabled, verify the Custom center color drives the particle core and the Custom lower color drives the trail; disabling linking restores the saved particle palette.
+13. With a non-Original flow palette, toggle upper/center/lower accents and verify the three regions use related colors. Toggle palette linking and confirm Aurora/Ice map to Cool, Sunset to Warm and Neon to Rainbow; turning linking off restores the separately saved particle palette.
+14. Vary flow highlight, saturation and brightness at minimum/default/maximum; verify they affect waves only. Enable hue animation and confirm a slow 60-second cycle; Original stays white and animation is off by default.
+15. Vary trail density and verify only the number of trails changes; the configured particle population must remain unchanged. Check intensity and length at their minimum, default and maximum values.
+16. For optional GPU attribution, start `plasmashell` with `XMB_PARTICLE_GPU_TIMERS=1` in its environment and inspect the log for separate asynchronous sprite/trail averages. The values are per output and diagnostic, not a substitute for repeatable A/B timing.
+17. On multiple monitors, enable the `Multiscreen` option and inspect the runtime topology with `scripts/multiscreen-diagnose.sh`.
+18. Run `scripts/multiscreen-diagnose.sh` and verify that it reports the actual output names, rectangles and virtual bounds.
+19. Confirm grid continuity at monitor seams, including unequal and vertically offset outputs.
+20. Toggle `Energy saving` off; verify that a fully covered output keeps rendering, then enable it and verify the covered-output pause resumes.
+21. At zoom 0.40–3.50, confirm waves and particles cover the physical outputs rather than collapsing into a centered band; framebuffer edges clip the fixed expanded source domain. Test Shift+wheel and cursor-pivot zoom, including camera direction, cursor focus and zoom-in/out behavior. Verify particle pulses meet their trails cleanly and the field remains continuous across monitor seams.
+22. Run `scripts/diagnose.sh` and inspect the `plasmashell` log.
 
 ## Acceptance criteria
 

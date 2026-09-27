@@ -11,17 +11,15 @@ struct HorizontalWindow
     double right;
 };
 
-inline HorizontalWindow sourceDomain(bool horizontalOverscan = true)
+inline HorizontalWindow sourceDomain()
 {
-    return horizontalOverscan ? HorizontalWindow{-1.5, 2.5} : HorizontalWindow{0.0, 1.0};
+    return {-1.5, 2.5};
 }
 
-inline int horizontalResolution(int meshResolution, double horizontalSpan,
-                                bool horizontalOverscan = true)
+inline int horizontalResolution(int meshResolution, double horizontalSpan)
 {
-    const int extended = std::clamp(int(std::ceil(meshResolution * horizontalSpan * 2.0)),
-                                    meshResolution, 4096);
-    return horizontalOverscan ? extended : std::max(2, int(std::ceil((extended - 1) / 4.0)) + 1);
+    return std::clamp(int(std::ceil(meshResolution * horizontalSpan * 2.0)),
+                      meshResolution, 4096);
 }
 
 struct ColumnWindow
@@ -30,10 +28,9 @@ struct ColumnWindow
     int last;
 };
 
-inline ColumnWindow visibleColumns(const HorizontalWindow &visible, double width, int resolution,
-                                   bool horizontalOverscan = true)
+inline ColumnWindow visibleColumns(const HorizontalWindow &visible, double width, int resolution)
 {
-    const auto domain = sourceDomain(horizontalOverscan);
+    const auto domain = sourceDomain();
     const double left = domain.left * width;
     const double right = domain.right * width;
     const double x0 = std::max(left, visible.left);

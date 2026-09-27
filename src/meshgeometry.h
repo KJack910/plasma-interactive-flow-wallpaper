@@ -6,15 +6,30 @@
 
 namespace XmbMesh
 {
+inline std::vector<float> gridVertices(int resolutionX, int resolutionY,
+                                      int firstColumn, int lastColumn);
+
 inline std::vector<float> gridVertices(int resolutionX, int resolutionY)
 {
+    return gridVertices(resolutionX, resolutionY, 0, resolutionX - 1);
+}
+
+inline std::vector<float> gridVertices(int resolutionX, int resolutionY,
+                                      int firstColumn, int lastColumn)
+{
     std::vector<float> vertices;
-    vertices.reserve(std::size_t(resolutionX) * resolutionY * 2);
+    if (resolutionX < 2 || resolutionY < 2 || firstColumn < 0
+        || lastColumn < firstColumn || lastColumn >= resolutionX)
+        return vertices;
+    const int columnCount = lastColumn - firstColumn + 1;
+    vertices.reserve(std::size_t(columnCount) * resolutionY * 2);
     for (int y = 0; y < resolutionY; ++y)
     {
-        for (int x = 0; x < resolutionX; ++x)
+        for (int column = firstColumn; column <= lastColumn; ++column)
         {
-            vertices.push_back((float(x) / float(resolutionX - 1)) * 2.f - 1.f);
+            // Retain each column's original full-domain coordinate so compact
+            // uploads preserve the exact global wave phase and seam alignment.
+            vertices.push_back((float(column) / float(resolutionX - 1)) * 2.f - 1.f);
             vertices.push_back((float(y) / float(resolutionY - 1)) * 2.f - 1.f);
         }
     }
