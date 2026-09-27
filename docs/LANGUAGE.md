@@ -11,8 +11,12 @@ English is the canonical language for the repository and GitHub collaboration:
 - CI output and contribution instructions.
 
 User-facing Plasma strings use English as the source language and are localized
-through KDE's `i18n()` helper. The wallpaper currently ships an Italian catalog
-under `package/contents/locale/it/LC_MESSAGES/`; English is the fallback when no
+through `i18nd()` with the wallpaper domain
+`plasma_wallpaper_org.xmbflow.interactive`. The catalog remains bundled under
+`package/contents/locale/it/LC_MESSAGES/` and is copied by the installer to the
+standard XDG location `~/.local/share/locale/it/LC_MESSAGES/`, which the settings
+dialog resolves without package-specific locale registration. The uninstall
+script removes this user-local catalog. English is the fallback when no
 translation is available.
 
 The settings page follows the active Plasma/system locale. It does not add a

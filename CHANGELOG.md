@@ -8,6 +8,7 @@ Semantic Versioning.
 
 - Reserved for changes after 1.1.0.
 - Localized settings with English source strings and an Italian catalog.
+- Install the Italian message catalog in the standard XDG locale tree for the settings dialog and remove it on uninstall.
 - Complete configuration-property forwarding from Plasma QML to the native renderer.
 - Headless-safe render-pause behavior and registered KWin/Node/Python integration tests.
 - Runtime-derived multiscreen diagnostics without DP-1/DP-2 topology assumptions.
@@ -26,6 +27,8 @@ Semantic Versioning.
 - Add flow-only highlight, saturation and brightness controls plus an optional 60-second hue cycle; all defaults preserve the existing appearance.
 - Add Custom, Original, Aurora, Ice, Sunset and Neon color presets that change only color-related settings and remain editable.
 - Keep unproven shader simplifications out; profile before changing particle equations.
+- Lock particle/flow palette selectors under curated aesthetics and make the Qt color picker on each hex swatch discoverable.
+- Explicitly parent the embedded Qt Quick color dialog to the wallpaper settings window and avoid native-dialog backend failures.
 - Remove global-flow pointer following and expose separate hover, click-response and wheel-navigation controls.
 - Add persistent Custom colors for particle cores/trails and upper/center/lower flows; retain curated palettes and preset values.
 - Rebuilt the Italian catalog during installation and removed absolute local paths from the translation template.

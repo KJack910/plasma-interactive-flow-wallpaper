@@ -85,6 +85,9 @@ target_link_libraries(xmb_outputvisibility_test PRIVATE Qt6::Core)
 target_include_directories(xmb_outputvisibility_test PRIVATE "${CMAKE_SOURCE_DIR}/src")
 add_test(NAME xmb_outputvisibility COMMAND xmb_outputvisibility_test)
 
+add_test(NAME xmb_locale_catalog_install
+    COMMAND bash "${CMAKE_SOURCE_DIR}/tests/test-locale-catalog-install.sh")
+
 if(NODE_EXECUTABLE)
     add_test(NAME xmb_config_contract
         COMMAND "${NODE_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/config-contract.mjs")

@@ -382,6 +382,16 @@ uniform int uParticleSimulation;
 uniform int uParticleColorStyle;
 uniform vec3 uParticleCoreColor;
 uniform vec3 uParticleTrailColor;
+uniform int uWaveColorPalette;
+uniform bool uWaveGroupColors;
+uniform bool uLinkFlowParticleColors;
+uniform float uFlowColorSaturation;
+uniform float uFlowColorBrightness;
+uniform bool uFlowColorAnimation;
+uniform float uFlowColorAnimationTime;
+uniform vec3 uFlowUpperColor;
+uniform vec3 uFlowCenterColor;
+uniform vec3 uFlowLowerColor;
 uniform float uTrailLength;
 uniform int uTrailPass;
 uniform float uFlowGroupOffset;
@@ -404,6 +414,53 @@ vec3 particleTint(int style, vec3 seed, float timeValue)
         return 0.58 + 0.42 * cos(6.2831853 * (hue + vec3(0.0, 0.3333333, 0.6666667)));
     }
     return vec3(1.0);
+}
+
+vec3 flowPaletteColor(int palette, int group)
+{
+    vec3 color;
+    switch (palette) {
+        case 1: // Aurora
+            color = uWaveGroupColors && group == 0 ? vec3(0.28, 0.88, 0.72)
+                : (uWaveGroupColors && group == 2 ? vec3(0.12, 0.78, 0.58) : vec3(0.18, 1.00, 0.70));
+            break;
+        case 2: // Ice
+            color = uWaveGroupColors && group == 0 ? vec3(0.46, 0.84, 1.00)
+                : (uWaveGroupColors && group == 2 ? vec3(0.20, 0.62, 0.92) : vec3(0.30, 0.78, 1.00));
+            break;
+        case 3: // Sunset
+            color = uWaveGroupColors && group == 0 ? vec3(1.00, 0.55, 0.28)
+                : (uWaveGroupColors && group == 2 ? vec3(0.92, 0.28, 0.22) : vec3(1.00, 0.40, 0.18));
+            break;
+        case 4: // Neon
+            color = uWaveGroupColors && group == 0 ? vec3(1.00, 0.38, 0.88)
+                : (uWaveGroupColors && group == 2 ? vec3(0.68, 0.20, 1.00) : vec3(0.94, 0.24, 1.00));
+            break;
+        case 5: // Custom: retain the established core/trail color mapping
+            color = uTrailPass == 1 ? uFlowLowerColor : uFlowCenterColor;
+            break;
+        case 0:
+        default:
+            color = vec3(1.0);
+            break;
+    }
+
+    float colorLuma = dot(color, vec3(0.2126, 0.7152, 0.0722));
+    color = mix(vec3(colorLuma), color, uFlowColorSaturation) * uFlowColorBrightness;
+    if (uFlowColorAnimation && palette != 0) {
+        float hueAngle = 6.28318530718 * mod(uFlowColorAnimationTime / 60.0, 1.0);
+        float hueCos = cos(hueAngle);
+        float hueSin = sin(hueAngle);
+        vec3 yiq = vec3(
+            dot(color, vec3(0.299, 0.587, 0.114)),
+            dot(color, vec3(0.596, -0.274, -0.322)),
+            dot(color, vec3(0.211, -0.523, 0.312)));
+        float rotatedI = yiq.y * hueCos - yiq.z * hueSin;
+        float rotatedQ = yiq.y * hueSin + yiq.z * hueCos;
+        color = vec3(yiq.x) + rotatedI * vec3(0.956, -0.272, -1.106)
+            + rotatedQ * vec3(0.621, -0.647, 1.703);
+    }
+    return color;
 }
 
 void laneParameters(int lane, out float laneY, out float phase, out float variant)
@@ -457,10 +514,6 @@ void main() {
     float trailAge = (uParticleSimulation == 1) ? aTrailAge * uTrailLength : 0.0;
     float time = uTime * flowSpeed - trailAge * 0.42;
     float interactionAge = mix(0.45, 1.0, exp(-trailAge * 1.8));
-    vParticleColor = uParticleColorStyle == 4
-        ? (uTrailPass == 1 ? uParticleTrailColor : uParticleCoreColor)
-        : particleTint(uParticleColorStyle, aSeed, uTime);
-
     // Every particle belongs to one of the active XMB flow lanes.
     int lane = min(totalFlows - 1,
         int(floor(fract(aSeed.x * 17.713 + aSeed.y * 31.117) * float(totalFlows))));
@@ -468,6 +521,14 @@ void main() {
     float lanePhase;
     float laneVariant;
     laneParameters(lane, laneY, lanePhase, laneVariant);
+    int flowGroup = lane < uUpperCount ? 0
+        : (lane < uUpperCount + uCenterCount ? 1 : 2);
+    vParticleColor = uParticleColorStyle == 4
+        ? (uTrailPass == 1 ? uParticleTrailColor : uParticleCoreColor)
+        : particleTint(uParticleColorStyle, aSeed, uTime);
+    if (uLinkFlowParticleColors && uFlowColorAnimation && uWaveColorPalette != 0) {
+        vParticleColor = flowPaletteColor(uWaveColorPalette, flowGroup);
+    }
 
     // The particle field also lives once in virtual-desktop world space.
     // Scale normalized travel speed so pixels/second remain close to the
@@ -1426,6 +1487,16 @@ private:
         }
         m_particleProgram.setUniformValue("uParticleCoreColor", particleCoreColor);
         m_particleProgram.setUniformValue("uParticleTrailColor", particleTrailColor);
+        m_particleProgram.setUniformValue("uWaveColorPalette", m_waveColorPalette);
+        m_particleProgram.setUniformValue("uWaveGroupColors", m_waveGroupColors);
+        m_particleProgram.setUniformValue("uLinkFlowParticleColors", m_linkFlowParticleColors);
+        m_particleProgram.setUniformValue("uFlowColorSaturation", float(m_flowColorSaturation));
+        m_particleProgram.setUniformValue("uFlowColorBrightness", float(m_flowColorBrightness));
+        m_particleProgram.setUniformValue("uFlowColorAnimation", m_flowColorAnimation);
+        m_particleProgram.setUniformValue("uFlowColorAnimationTime", float(m_waveTime));
+        m_particleProgram.setUniformValue("uFlowUpperColor", XmbPaletteColor::toVector3D(m_flowUpperColor));
+        m_particleProgram.setUniformValue("uFlowCenterColor", XmbPaletteColor::toVector3D(m_flowCenterColor));
+        m_particleProgram.setUniformValue("uFlowLowerColor", XmbPaletteColor::toVector3D(m_flowLowerColor));
         m_particleProgram.setUniformValue("uTrailIntensity", float(m_trailIntensity));
         m_particleProgram.setUniformValue("uTrailLength", float(m_trailLength));
         m_particleProgram.setUniformValue("uTrailPass", 0);

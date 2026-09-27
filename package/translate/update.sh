@@ -20,6 +20,7 @@ command -v msgmerge >/dev/null 2>&1 || {
         --language=JavaScript \
         --from-code=UTF-8 \
         --keyword=i18n:1 \
+        --keyword=i18nd:2 \
         --keyword=i18np:1,2 \
         --package-name="plasma-interactive-flow-wallpaper" \
         --package-version="1.1.0" \

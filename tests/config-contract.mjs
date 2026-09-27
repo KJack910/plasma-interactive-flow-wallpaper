@@ -10,6 +10,8 @@ const meshVisibilityHeader = readFileSync(new URL("../src/meshvisibility.h", imp
 const zoomConstraintsHeader = readFileSync(new URL("../src/zoomconstraints.h", import.meta.url), "utf8");
 const metadata = readFileSync(new URL("package/metadata.json", root), "utf8");
 const configXml = readFileSync(new URL("package/contents/config/main.xml", root), "utf8");
+const installScript = readFileSync(new URL("scripts/install.sh", root), "utf8");
+const uninstallScript = readFileSync(new URL("scripts/uninstall.sh", root), "utf8");
 const particleGeometry = readFileSync(new URL("../src/particlegeometry.h", import.meta.url), "utf8");
 
 const particleControls = [
@@ -59,14 +61,23 @@ for (const property of rendererProperties) {
 
 assert.match(main, /visible:\s*!renderer\.renderingPaused\s*&&\s*!renderer\.frozen/,
     "the renderer must leave the scene while manually paused or frozen");
-assert.match(config, /i18n\(/,
-    "the settings page must use KDE's QML translation helper");
+const translatedCalls = config.split("i18nd(").length - 1;
+const scopedCalls = config.split('i18nd("plasma_wallpaper_org.xmbflow.interactive",').length - 1;
+assert.ok(translatedCalls > 0, "the settings page must contain translated strings");
+assert.equal(scopedCalls, translatedCalls,
+    "every settings translation must use the wallpaper's explicit domain");
+assert.ok(!config.includes("i18n("),
+    "wallpaper config strings must not inherit the parent configuration dialog domain");
 assert.match(metadata, /"Name\[it\]"/,
     "the package metadata must include an Italian name");
 assert.match(metadata, /"Description\[it\]"/,
     "the package metadata must include an Italian description");
 assert.ok(existsSync(new URL("package/contents/locale/it/LC_MESSAGES/plasma_wallpaper_org.xmbflow.interactive.mo", root)),
     "the compiled Italian catalog must be bundled");
+assert.ok(installScript.includes('manage-locale-catalog.sh" install'),
+    "installation must register the domain catalog in the standard XDG locale tree");
+assert.ok(uninstallScript.includes('manage-locale-catalog.sh" remove'),
+    "uninstallation must remove the user-local domain catalog");
 assert.doesNotMatch(config, /Segui puntatore:|Multischermo:|Qualità mesh:/,
     "Italian UI literals must stay in the catalog instead of the QML source");
 
@@ -97,8 +108,8 @@ assert.match(configXml, new RegExp(`<entry name="${waveColorSetting}"[\\s\\S]*?<
     "wave color palette must default to the original appearance");
 assert.ok(config.includes("property int cfg_waveColorPalette: wallpaperConfiguration ? (wallpaperConfiguration.waveColorPalette ?? 0) : 0"),
     "the settings UI must preserve the original wave palette default");
-assert.ok(config.includes('Kirigami.FormData.label: i18n("Wave colors:")')
-    && config.includes('model: [i18n("Original"), i18n("Aurora"), i18n("Ice"), i18n("Sunset"), i18n("Neon"), i18n("Custom")]'),
+assert.ok(config.includes('Kirigami.FormData.label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Wave colors:")')
+    && config.includes('model: [i18nd("plasma_wallpaper_org.xmbflow.interactive", "Original"), i18nd("plasma_wallpaper_org.xmbflow.interactive", "Aurora"), i18nd("plasma_wallpaper_org.xmbflow.interactive", "Ice"), i18nd("plasma_wallpaper_org.xmbflow.interactive", "Sunset"), i18nd("plasma_wallpaper_org.xmbflow.interactive", "Neon"), i18nd("plasma_wallpaper_org.xmbflow.interactive", "Custom")]'),
     "the wave palette selector must retain the five presets and expose Custom");
 assert.ok(main.includes("waveColorPalette: Number(root.cfg.waveColorPalette ?? 0)"),
     "main.qml must forward the wave-only palette");
@@ -181,8 +192,33 @@ assert.ok(colorAdjustFragment?.includes("if (uFlowColorGradient > 0.0)"),
     "zero gradient must bypass the optional highlight blend");
 assert.ok(colorAdjustFragment?.includes("mix(vec3(colorLuma), paletteColor, uFlowColorSaturation) * uFlowColorBrightness"),
     "neutral saturation and brightness multipliers must preserve palette RGB");
-assert.doesNotMatch(particlePaletteFragment ?? "", /uFlowColor(?:Gradient|Saturation|Brightness|Animation)/,
-    "wave color controls must not affect particle colors");
+const particleVertexShader = rendererSource
+    .split('static constexpr const char *kParticleVertex = R"GLSL(')[1]
+    ?.split(')GLSL";')[0];
+assert.match(particleVertexShader ?? "", /uLinkFlowParticleColors/,
+    "the particle shader must receive the opt-in flow-palette link state");
+assert.match(particleVertexShader ?? "", /uFlowColorAnimation/,
+    "linked particle colors must be able to follow flow hue animation");
+assert.match(particleVertexShader ?? "", /uFlowColorAnimationTime/,
+    "linked particles must use the flow shader's shared animation clock");
+assert.match(particleVertexShader ?? "", /flowPaletteColor\(/,
+    "animated linked particles must derive tint from the active flow palette");
+assert.match(particleVertexShader ?? "", /uWaveGroupColors/,
+    "linked animated particles must preserve per-band flow colors when enabled");
+assert.match(particleVertexShader ?? "", /uFlowColorSaturation/,
+    "linked animated particles must use the flow saturation setting");
+assert.match(particleVertexShader ?? "", /uFlowColorBrightness/,
+    "linked animated particles must use the flow brightness setting");
+assert.match(particleVertexShader ?? "", /flowGroup = lane < uUpperCount/,
+    "each particle must select the palette color for its assigned flow band");
+assert.match(particleVertexShader ?? "", /vParticleColor = flowPaletteColor\(uWaveColorPalette, flowGroup\)/,
+    "animated linked particles must receive the selected active flow color");
+assert.match(particleVertexShader ?? "", /color = uTrailPass == 1 \? uFlowLowerColor : uFlowCenterColor/,
+    "custom flow colors must preserve the existing core/trail mapping");
+assert.match(particleVertexShader ?? "", /uFlowColorAnimationTime \/ 60\.0/,
+    "particle hue rotation must use the same sixty-second flow animation cadence");
+assert.match(particleVertexShader ?? "", /uLinkFlowParticleColors && uFlowColorAnimation/,
+    "the flow color path must only replace particle tint when linking and animation are enabled");
 
 assert.match(configXml, /<entry name="flowColorAnimation" type="Bool">[\s\S]*?<default>false<\/default>/,
     "chromatic flow animation must be disabled by default");
@@ -194,14 +230,18 @@ assert.match(rendererHeader, /Q_PROPERTY\(bool flowColorAnimation READ flowColor
     "the native renderer must expose the animation setting");
 assert.match(rendererSource, /m_flowColorAnimation = src->m_flowColorAnimation/,
     "renderer synchronization must carry the setting to every linked screen");
+assert.match(rendererSource, /m_waveProgram\.setUniformValue\("uFlowColorAnimationTime", float\(m_waveTime\)\)/,
+    "the wave shader must use the shared animation clock");
+assert.match(rendererSource, /m_particleProgram\.setUniformValue\("uFlowColorAnimationTime", float\(m_waveTime\)\)/,
+    "the linked particle shader must use the exact same animation clock as the flow shader");
 assert.match(colorAdjustFragment ?? "", /if \(uFlowColorAnimation && uWaveColorPalette != 0\)/,
     "color drift must be opt-in and leave the Original palette untouched");
 assert.match(colorAdjustFragment ?? "", /uFlowColorAnimationTime \/ 60\.0/,
     "the complete hue cycle must take sixty seconds on shared flow time");
 assert.match(colorAdjustFragment ?? "", /paletteColor = vec3\(yiq\.x\) \+ rotatedI/,
     "hue rotation must preserve the YIQ luminance component");
-assert.match(config, /Slowly cycle flow hues \(60-second loop; Original stays white\)/,
-    "the setting help must describe cadence and the Original palette behavior");
+assert.match(config, /When Particle palette link and Flow color animation are both enabled, particles follow the animated flow palette/,
+    "settings help must describe the linked particle animation behavior");
 
 assert.match(config, /from:\s*0\.40; to: 3\.50; stepSize: 0\.05/,
     "the fixed coverage mode must retain the established zoom range");
@@ -286,7 +326,7 @@ assert.match(config, /property int cfg_colorPreset:[^\n]*\?\? 0/,
     "the persisted color preset must default to Custom");
 assert.match(configXml, /<entry name="colorPreset" type="Int">[\s\S]*?<default>0<\/default>/,
     "the color preset must be persisted with Custom as its default");
-assert.ok(config.includes('model: [i18n("Custom"), i18n("Original"), i18n("Aurora"), i18n("Ice"), i18n("Sunset"), i18n("Neon")]'),
+assert.ok(config.includes('model: [i18nd("plasma_wallpaper_org.xmbflow.interactive", "Custom"), i18nd("plasma_wallpaper_org.xmbflow.interactive", "Original"), i18nd("plasma_wallpaper_org.xmbflow.interactive", "Aurora"), i18nd("plasma_wallpaper_org.xmbflow.interactive", "Ice"), i18nd("plasma_wallpaper_org.xmbflow.interactive", "Sunset"), i18nd("plasma_wallpaper_org.xmbflow.interactive", "Neon")]'),
     "the preset selector must expose Custom and all five curated palettes");
 for (let presetIndex = 0; presetIndex < expectedPresets.length; presetIndex++) {
     if (presetIndex === 0) {
@@ -338,10 +378,30 @@ for (const [name, defaultValue] of [["particleCustomColorsInitialized", "false"]
 }
 assert.ok(config.includes("import QtQuick.Dialogs"),
     "the custom swatches must use Qt's color dialog");
+assert.ok(config.includes('ToolTip.text: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Choose color…")'),
+    "each hex color picker must identify its color-dialog action");
+assert.ok(config.includes("onClicked: colorDialog.open()"),
+    "each custom swatch must open its color picker");
+const colorDialogStart = config.indexOf("ColorDialog {");
+assert.ok(colorDialogStart >= 0, "the reusable color dialog must exist");
+const colorDialogEnd = config.indexOf("\n        }", colorDialogStart);
+assert.ok(colorDialogEnd > colorDialogStart, "the color dialog block must be delimited");
+const colorDialogBlock = config.slice(colorDialogStart, colorDialogEnd);
+assert.ok(colorDialogBlock.includes("parentWindow: editor.Window.window"),
+    "the color picker must be explicitly parented to the wallpaper settings window");
+assert.ok(colorDialogBlock.includes("options: ColorDialog.DontUseNativeDialog"),
+    "the embedded wallpaper settings must use the reliable Qt Quick color picker");
 assert.match(config, /function setParticlePaletteColor\(/);
 assert.match(config, /function setFlowPaletteColor\(/);
-assert.ok(config.includes('model: [i18n("Original"), i18n("Aurora"), i18n("Ice"), i18n("Sunset"), i18n("Neon"), i18n("Custom")]'));
-assert.match(config, /enabled: root\.cfg_waveColorPalette !== 5/,
+assert.ok(config.includes('model: [i18nd("plasma_wallpaper_org.xmbflow.interactive", "Original"), i18nd("plasma_wallpaper_org.xmbflow.interactive", "Aurora"), i18nd("plasma_wallpaper_org.xmbflow.interactive", "Ice"), i18nd("plasma_wallpaper_org.xmbflow.interactive", "Sunset"), i18nd("plasma_wallpaper_org.xmbflow.interactive", "Neon"), i18nd("plasma_wallpaper_org.xmbflow.interactive", "Custom")]'));
+for (const label of ["Particle colors:", "Wave colors:"]) {
+    const controlStart = config.indexOf(`Kirigami.FormData.label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "${label}")`);
+    assert.ok(controlStart >= 0, `${label} selector must exist`);
+    const control = config.slice(controlStart, controlStart + 600);
+    assert.ok(control.includes("enabled: root.cfg_colorPreset === 0"),
+        `${label} selector must be locked while a curated preset is selected`);
+}
+assert.ok(config.includes("enabled: root.cfg_waveColorPalette !== 5"),
     "the curated-palette group-accent switch must not imply control over Custom colors");
 
 function qmlFunction(name) {

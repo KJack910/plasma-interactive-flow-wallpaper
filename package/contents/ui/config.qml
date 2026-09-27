@@ -149,14 +149,19 @@ Item {
                 radius: 3
             }
             onClicked: colorDialog.open()
+            hoverEnabled: true
+            ToolTip.text: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Choose color…")
+            ToolTip.visible: hovered
+        }
 
-            ColorDialog {
-                id: colorDialog
-                title: editor.settingLabel
-                selectedColor: /^#[0-9A-Fa-f]{6}$/.test(editor.hexValue)
-                    ? editor.hexValue : "#FFFFFF"
-                onAccepted: editor.colorEdited(editor.settingName, editor.toHex(selectedColor))
-            }
+        ColorDialog {
+            id: colorDialog
+            parentWindow: editor.Window.window
+            title: editor.settingLabel
+            selectedColor: /^#[0-9A-Fa-f]{6}$/.test(editor.hexValue)
+                ? editor.hexValue : "#FFFFFF"
+            options: ColorDialog.DontUseNativeDialog
+            onAccepted: editor.colorEdited(editor.settingName, editor.toHex(selectedColor))
         }
 
         TextField {
@@ -266,7 +271,7 @@ Item {
         spacing: Kirigami.Units.largeSpacing
 
         Kirigami.Heading {
-            text: i18n("XMB Interactive Flow")
+            text: i18nd("plasma_wallpaper_org.xmbflow.interactive", "XMB Interactive Flow")
             level: 2
             Layout.fillWidth: true
             horizontalAlignment: Text.AlignHCenter
@@ -276,11 +281,11 @@ Item {
             Layout.alignment: Qt.AlignHCenter
             spacing: Kirigami.Units.largeSpacing
             Label {
-                text: i18n("CPU: %1%", usage.cpuPercent.toFixed(1))
+                text: i18nd("plasma_wallpaper_org.xmbflow.interactive", "CPU: %1%", usage.cpuPercent.toFixed(1))
                 font.bold: true
             }
             Label {
-                text: i18n("GPU: %1%", usage.gpuPercent.toFixed(1))
+                text: i18nd("plasma_wallpaper_org.xmbflow.interactive", "GPU: %1%", usage.gpuPercent.toFixed(1))
                 font.bold: true
             }
         }
@@ -289,33 +294,34 @@ Item {
             Layout.fillWidth: true
 
             ComboBox {
-                Kirigami.FormData.label: i18n("Particle profile:")
-                model: [i18n("Small"), i18n("Large"), i18n("Mixed")]
+                Kirigami.FormData.label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Particle profile:")
+                model: [i18nd("plasma_wallpaper_org.xmbflow.interactive", "Small"), i18nd("plasma_wallpaper_org.xmbflow.interactive", "Large"), i18nd("plasma_wallpaper_org.xmbflow.interactive", "Mixed")]
                 currentIndex: root.cfg_particleStyle
                 onActivated: { root.cfg_particleStyle = index; root.configurationChanged() }
             }
             ComboBox {
-                Kirigami.FormData.label: i18n("Particle simulation:")
-                model: [i18n("Pseudo-2D"), i18n("Volumetric 3D")]
+                Kirigami.FormData.label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Particle simulation:")
+                model: [i18nd("plasma_wallpaper_org.xmbflow.interactive", "Pseudo-2D"), i18nd("plasma_wallpaper_org.xmbflow.interactive", "Volumetric 3D")]
                 currentIndex: root.cfg_particleSimulation
                 onActivated: { root.cfg_particleSimulation = index; root.configurationChanged() }
             }
             ComboBox {
-                Kirigami.FormData.label: i18n("Color aesthetic:")
-                model: [i18n("Custom"), i18n("Original"), i18n("Aurora"), i18n("Ice"), i18n("Sunset"), i18n("Neon")]
+                Kirigami.FormData.label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Color aesthetic:")
+                model: [i18nd("plasma_wallpaper_org.xmbflow.interactive", "Custom"), i18nd("plasma_wallpaper_org.xmbflow.interactive", "Original"), i18nd("plasma_wallpaper_org.xmbflow.interactive", "Aurora"), i18nd("plasma_wallpaper_org.xmbflow.interactive", "Ice"), i18nd("plasma_wallpaper_org.xmbflow.interactive", "Sunset"), i18nd("plasma_wallpaper_org.xmbflow.interactive", "Neon")]
                 currentIndex: root.cfg_colorPreset
                 onActivated: index => root.applyColorPreset(index)
             }
             Label {
                 Layout.fillWidth: true
-                text: i18n("Presets coordinate flow and particle color options only. After applying one, edit any color control to switch to Custom; choosing Custom keeps the current colors.")
+                text: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Select Custom to unlock the particle and flow palette selectors. Choosing Custom preserves the current colors; palette swatches open a color picker.")
                 wrapMode: Text.WordWrap
                 color: Kirigami.Theme.disabledTextColor
             }
             ComboBox {
-                Kirigami.FormData.label: i18n("Particle colors:")
-                model: [i18n("Original"), i18n("Cool"), i18n("Warm"), i18n("Rainbow"), i18n("Custom")]
+                Kirigami.FormData.label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Particle colors:")
+                model: [i18nd("plasma_wallpaper_org.xmbflow.interactive", "Original"), i18nd("plasma_wallpaper_org.xmbflow.interactive", "Cool"), i18nd("plasma_wallpaper_org.xmbflow.interactive", "Warm"), i18nd("plasma_wallpaper_org.xmbflow.interactive", "Rainbow"), i18nd("plasma_wallpaper_org.xmbflow.interactive", "Custom")]
                 currentIndex: root.cfg_particleColorStyle
+                enabled: root.cfg_colorPreset === 0
                 onActivated: index => {
                     if (index === 4)
                         root.seedCustomParticleColors();
@@ -325,14 +331,14 @@ Item {
                 }
             }
             ColorHexEditor {
-                settingLabel: i18n("Particle core color:")
+                settingLabel: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Particle core color:")
                 settingName: "particleCoreColor"
                 hexValue: root.cfg_particleCoreColor
                 enabled: root.cfg_particleColorStyle === 4 && !root.cfg_linkFlowParticleColors
                 onColorEdited: (name, value) => root.setParticlePaletteColor(name, value)
             }
             ColorHexEditor {
-                settingLabel: i18n("Particle trail color:")
+                settingLabel: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Particle trail color:")
                 settingName: "particleTrailColor"
                 hexValue: root.cfg_particleTrailColor
                 enabled: root.cfg_particleColorStyle === 4 && !root.cfg_linkFlowParticleColors
@@ -341,15 +347,16 @@ Item {
             Label {
                 Layout.fillWidth: true
                 text: root.cfg_linkFlowParticleColors
-                    ? i18n("Particle colors follow the selected flow palette while linking is enabled.")
-                    : i18n("On first use, Custom copies a representative of the current palette; later visits restore saved hex colors. Core applies in both simulations; trail color is used in volumetric 3D.")
+                    ? i18nd("plasma_wallpaper_org.xmbflow.interactive", "Particle colors follow the selected flow palette while linking is enabled.")
+                    : i18nd("plasma_wallpaper_org.xmbflow.interactive", "On first use, Custom copies a representative of the current palette; later visits restore saved hex colors. Core applies in both simulations; trail color is used in volumetric 3D.")
                 wrapMode: Text.WordWrap
                 color: Kirigami.Theme.disabledTextColor
             }
             ComboBox {
-                Kirigami.FormData.label: i18n("Wave colors:")
-                model: [i18n("Original"), i18n("Aurora"), i18n("Ice"), i18n("Sunset"), i18n("Neon"), i18n("Custom")]
+                Kirigami.FormData.label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Wave colors:")
+                model: [i18nd("plasma_wallpaper_org.xmbflow.interactive", "Original"), i18nd("plasma_wallpaper_org.xmbflow.interactive", "Aurora"), i18nd("plasma_wallpaper_org.xmbflow.interactive", "Ice"), i18nd("plasma_wallpaper_org.xmbflow.interactive", "Sunset"), i18nd("plasma_wallpaper_org.xmbflow.interactive", "Neon"), i18nd("plasma_wallpaper_org.xmbflow.interactive", "Custom")]
                 currentIndex: root.cfg_waveColorPalette
+                enabled: root.cfg_colorPreset === 0
                 onActivated: index => {
                     if (index === 5)
                         root.seedCustomFlowColors();
@@ -359,21 +366,21 @@ Item {
                 }
             }
             ColorHexEditor {
-                settingLabel: i18n("Upper flow color:")
+                settingLabel: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Upper flow color:")
                 settingName: "flowUpperColor"
                 hexValue: root.cfg_flowUpperColor
                 enabled: root.cfg_waveColorPalette === 5
                 onColorEdited: (name, value) => root.setFlowPaletteColor(name, value)
             }
             ColorHexEditor {
-                settingLabel: i18n("Center flow color:")
+                settingLabel: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Center flow color:")
                 settingName: "flowCenterColor"
                 hexValue: root.cfg_flowCenterColor
                 enabled: root.cfg_waveColorPalette === 5
                 onColorEdited: (name, value) => root.setFlowPaletteColor(name, value)
             }
             ColorHexEditor {
-                settingLabel: i18n("Lower flow color:")
+                settingLabel: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Lower flow color:")
                 settingName: "flowLowerColor"
                 hexValue: root.cfg_flowLowerColor
                 enabled: root.cfg_waveColorPalette === 5
@@ -381,37 +388,37 @@ Item {
             }
             Label {
                 Layout.fillWidth: true
-                text: i18n("Custom colors are copied from the current palette on first use. Upper, center and lower colors are saved independently; editing one swatch selects Custom and preserves the others.")
+                text: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Custom colors are copied from the current palette on first use. Upper, center and lower colors are saved independently; editing one swatch selects Custom and preserves the others.")
                 wrapMode: Text.WordWrap
                 color: Kirigami.Theme.disabledTextColor
             }
             CheckBox {
-                Kirigami.FormData.label: i18n("Flow band colors:")
-                text: i18n("Distinct upper, center and lower flow accents")
+                Kirigami.FormData.label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Flow band colors:")
+                text: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Distinct upper, center and lower flow accents")
                 enabled: root.cfg_waveColorPalette !== 5
                 checked: root.cfg_waveGroupColors
                 onToggled: { root.cfg_waveGroupColors = checked; root.cfg_colorPreset = 0; root.configurationChanged() }
             }
             Label {
                 Layout.fillWidth: true
-                text: i18n("For curated palettes, distinct upper, center and lower flow accents are optional. Custom always uses its three saved colors independently.")
+                text: i18nd("plasma_wallpaper_org.xmbflow.interactive", "For curated palettes, distinct upper, center and lower flow accents are optional. Custom always uses its three saved colors independently.")
                 wrapMode: Text.WordWrap
                 color: Kirigami.Theme.disabledTextColor
             }
             CheckBox {
-                Kirigami.FormData.label: i18n("Particle palette link:")
-                text: i18n("Link particle colors to the flow palette")
+                Kirigami.FormData.label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Particle palette link:")
+                text: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Link particle colors to the flow palette")
                 checked: root.cfg_linkFlowParticleColors
                 onToggled: { root.cfg_linkFlowParticleColors = checked; root.cfg_colorPreset = 0; root.configurationChanged() }
             }
             Label {
                 Layout.fillWidth: true
-                text: i18n("Maps Aurora/Ice to Cool, Sunset to Warm and Neon to Rainbow. For Custom, center flow color feeds particle core and lower flow color feeds trail. Turning linking off restores the saved particle palette.")
+                text: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Maps Aurora/Ice to Cool, Sunset to Warm and Neon to Rainbow. For Custom, center flow color feeds particle core and lower flow color feeds trail. Turning linking off restores the saved particle palette.")
                 wrapMode: Text.WordWrap
                 color: Kirigami.Theme.disabledTextColor
             }
             RowLayout {
-                Kirigami.FormData.label: i18n("Flow highlight:")
+                Kirigami.FormData.label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Flow highlight:")
                 Slider {
                     Layout.preferredWidth: 260
                     from: 0.0; to: 1.0; stepSize: 0.05
@@ -421,7 +428,7 @@ Item {
                 Label { text: root.cfg_flowColorGradient.toFixed(2) }
             }
             RowLayout {
-                Kirigami.FormData.label: i18n("Wave color saturation:")
+                Kirigami.FormData.label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Wave color saturation:")
                 Slider {
                     Layout.preferredWidth: 260
                     from: 0.5; to: 1.5; stepSize: 0.05
@@ -431,7 +438,7 @@ Item {
                 Label { text: root.cfg_flowColorSaturation.toFixed(2) + "×" }
             }
             RowLayout {
-                Kirigami.FormData.label: i18n("Wave color brightness:")
+                Kirigami.FormData.label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Wave color brightness:")
                 Slider {
                     Layout.preferredWidth: 260
                     from: 0.5; to: 1.5; stepSize: 0.05
@@ -441,19 +448,19 @@ Item {
                 Label { text: root.cfg_flowColorBrightness.toFixed(2) + "×" }
             }
             CheckBox {
-                Kirigami.FormData.label: i18n("Flow color animation:")
-                text: i18n("Slowly cycle flow hues (60-second loop; Original stays white)")
+                Kirigami.FormData.label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Flow color animation:")
+                text: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Slowly cycle flow hues (60-second loop; Original stays white)")
                 checked: root.cfg_flowColorAnimation
                 onToggled: { root.cfg_flowColorAnimation = checked; root.cfg_colorPreset = 0; root.configurationChanged() }
             }
             Label {
                 Layout.fillWidth: true
-                text: i18n("These optional controls affect wave/flow colors only. Defaults preserve the current appearance; highlight follows filament intensity. They do not affect particles, background brightness or opacity.")
+                text: i18nd("plasma_wallpaper_org.xmbflow.interactive", "When Particle palette link and Flow color animation are both enabled, particles follow the animated flow palette. Highlight follows filament intensity on flows only; defaults preserve the current appearance and do not affect background brightness or opacity.")
                 wrapMode: Text.WordWrap
                 color: Kirigami.Theme.disabledTextColor
             }
             RowLayout {
-                Kirigami.FormData.label: i18n("Trail intensity:")
+                Kirigami.FormData.label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Trail intensity:")
                 Slider {
                     id: trailIntensitySlider
                     Layout.preferredWidth: 260
@@ -464,7 +471,7 @@ Item {
                 Label { text: trailIntensitySlider.value.toFixed(2) + "×" }
             }
             RowLayout {
-                Kirigami.FormData.label: i18n("Trail density:")
+                Kirigami.FormData.label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Trail density:")
                 Slider {
                     id: trailDensitySlider
                     Layout.preferredWidth: 260
@@ -475,7 +482,7 @@ Item {
                 Label { text: trailDensitySlider.value.toFixed(2) + "×" }
             }
             RowLayout {
-                Kirigami.FormData.label: i18n("Trail length:")
+                Kirigami.FormData.label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Trail length:")
                 Slider {
                     id: trailLengthSlider
                     Layout.preferredWidth: 260
@@ -487,19 +494,19 @@ Item {
             }
             Label {
                 Layout.fillWidth: true
-                text: i18n("Trail controls affect volumetric 3D mode; color applies to both simulations.")
+                text: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Trail controls affect volumetric 3D mode; color applies to both simulations.")
                 wrapMode: Text.WordWrap
                 color: Kirigami.Theme.disabledTextColor
             }
             ComboBox {
-                Kirigami.FormData.label: i18n("Rendering structure:")
-                model: [i18n("Original"), i18n("Altered")]
+                Kirigami.FormData.label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Rendering structure:")
+                model: [i18nd("plasma_wallpaper_org.xmbflow.interactive", "Original"), i18nd("plasma_wallpaper_org.xmbflow.interactive", "Altered")]
                 currentIndex: root.cfg_renderStyle
                 onActivated: { root.cfg_renderStyle = index; root.configurationChanged() }
             }
 
             ComboBox {
-                Kirigami.FormData.label: i18n("Interaction X/Y signs:")
+                Kirigami.FormData.label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Interaction X/Y signs:")
                 model: ["+X / +Y", "−X / +Y", "+X / −Y", "−X / −Y"]
                 currentIndex: root.cfg_interactionDirection
                 onActivated: index => {
@@ -509,8 +516,8 @@ Item {
             }
 
             ComboBox {
-                Kirigami.FormData.label: i18n("Spline calculation:")
-                model: [i18n("CPU"), i18n("GPU (automatic CPU fallback)")]
+                Kirigami.FormData.label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Spline calculation:")
+                model: [i18nd("plasma_wallpaper_org.xmbflow.interactive", "CPU"), i18nd("plasma_wallpaper_org.xmbflow.interactive", "GPU (automatic CPU fallback)")]
                 currentIndex: root.cfg_splineBackend
                 onActivated: index => {
                     root.cfg_splineBackend = index
@@ -519,8 +526,8 @@ Item {
             }
 
             ComboBox {
-                Kirigami.FormData.label: i18n("Mesh quality:")
-                model: [i18n("Soft (96)"), i18n("Crisp (140)"), i18n("Velvet (180)"), i18n("PS3 nostalgia (220)"), i18n("Creamy (320)"), i18n("Definitely too much (440 × 320)"), i18n("The GPU is crying (560 × 384)"), i18n("Cosmically irresponsible (720 × 480)")]
+                Kirigami.FormData.label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Mesh quality:")
+                model: [i18nd("plasma_wallpaper_org.xmbflow.interactive", "Soft (96)"), i18nd("plasma_wallpaper_org.xmbflow.interactive", "Crisp (140)"), i18nd("plasma_wallpaper_org.xmbflow.interactive", "Velvet (180)"), i18nd("plasma_wallpaper_org.xmbflow.interactive", "PS3 nostalgia (220)"), i18nd("plasma_wallpaper_org.xmbflow.interactive", "Creamy (320)"), i18nd("plasma_wallpaper_org.xmbflow.interactive", "Definitely too much (440 × 320)"), i18nd("plasma_wallpaper_org.xmbflow.interactive", "The GPU is crying (560 × 384)"), i18nd("plasma_wallpaper_org.xmbflow.interactive", "Cosmically irresponsible (720 × 480)")]
                 currentIndex: root.cfg_quality
                 onActivated: index => {
                     root.cfg_quality = index
@@ -529,7 +536,7 @@ Item {
             }
 
             SpinBox {
-                Kirigami.FormData.label: i18n("Target FPS:")
+                Kirigami.FormData.label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Target FPS:")
                 from: 15; to: 240
                 value: root.cfg_targetFps
                 editable: true
@@ -540,7 +547,7 @@ Item {
             }
 
             SpinBox {
-                Kirigami.FormData.label: i18n("Particles:")
+                Kirigami.FormData.label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Particles:")
                 from: 100; to: 30000; stepSize: 100
                 value: root.cfg_particleCount
                 editable: true
@@ -551,7 +558,7 @@ Item {
             }
 
             RowLayout {
-                Kirigami.FormData.label: i18n("Wave speed:")
+                Kirigami.FormData.label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Wave speed:")
                 Slider {
                     id: waveSlider
                     Layout.preferredWidth: 260
@@ -566,7 +573,7 @@ Item {
             }
 
             RowLayout {
-                Kirigami.FormData.label: i18n("Particle speed:")
+                Kirigami.FormData.label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Particle speed:")
                 Slider {
                     id: particleSpeedSlider
                     Layout.preferredWidth: 260
@@ -581,7 +588,7 @@ Item {
             }
 
             RowLayout {
-                Kirigami.FormData.label: i18n("Mouse strength:")
+                Kirigami.FormData.label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Mouse strength:")
                 Slider {
                     id: mouseSlider
                     Layout.preferredWidth: 260
@@ -596,7 +603,7 @@ Item {
             }
 
             RowLayout {
-                Kirigami.FormData.label: i18n("Interaction radius:")
+                Kirigami.FormData.label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Interaction radius:")
                 Slider {
                     Layout.preferredWidth: 260
                     from: 0.40; to: 2.50; stepSize: 0.05
@@ -610,7 +617,7 @@ Item {
             }
 
             RowLayout {
-                Kirigami.FormData.label: i18n("Brightness:")
+                Kirigami.FormData.label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Brightness:")
                 Slider {
                     id: brightnessSlider
                     Layout.preferredWidth: 260
@@ -625,7 +632,7 @@ Item {
             }
 
             RowLayout {
-                Kirigami.FormData.label: i18n("Base zoom:")
+                Kirigami.FormData.label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Base zoom:")
                 Slider {
                     id: zoomSlider
                     Layout.preferredWidth: 260
@@ -640,7 +647,7 @@ Item {
             }
 
             RowLayout {
-                Kirigami.FormData.label: i18n("Wheel sensitivity:")
+                Kirigami.FormData.label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Wheel sensitivity:")
                 Slider {
                     id: zoomSensitivitySlider
                     Layout.preferredWidth: 260
@@ -655,7 +662,7 @@ Item {
             }
 
             RowLayout {
-                Kirigami.FormData.label: i18n("Flow group separation:")
+                Kirigami.FormData.label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Flow group separation:")
                 Slider {
                     Layout.preferredWidth: 260
                     from: 0.45; to: 1.60; stepSize: 0.05
@@ -666,7 +673,7 @@ Item {
             }
 
             RowLayout {
-                Kirigami.FormData.label: i18n("Internal flow separation:")
+                Kirigami.FormData.label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Internal flow separation:")
                 Slider {
                     Layout.preferredWidth: 260
                     from: 0.10; to: 1.20; stepSize: 0.05
@@ -677,7 +684,7 @@ Item {
             }
 
             SpinBox {
-                Kirigami.FormData.label: i18n("Upper flows:")
+                Kirigami.FormData.label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Upper flows:")
                 from: 0; to: 4
                 value: root.cfg_upperFlowCount
                 editable: true
@@ -688,7 +695,7 @@ Item {
             }
 
             SpinBox {
-                Kirigami.FormData.label: i18n("Center flows:")
+                Kirigami.FormData.label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Center flows:")
                 from: 0; to: 4
                 value: root.cfg_centerFlowCount
                 editable: true
@@ -699,7 +706,7 @@ Item {
             }
 
             SpinBox {
-                Kirigami.FormData.label: i18n("Lower flows:")
+                Kirigami.FormData.label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Lower flows:")
                 from: 0; to: 4
                 value: root.cfg_lowerFlowCount
                 editable: true
@@ -710,8 +717,8 @@ Item {
             }
 
             CheckBox {
-                Kirigami.FormData.label: i18n("Multiscreen:")
-                text: i18n("Use one virtual surface across all monitors")
+                Kirigami.FormData.label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Multiscreen:")
+                text: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Use one virtual surface across all monitors")
                 checked: root.cfg_linkAcrossScreens
                 onToggled: {
                     root.cfg_linkAcrossScreens = checked
@@ -720,8 +727,8 @@ Item {
             }
 
             CheckBox {
-                Kirigami.FormData.label: i18n("Mouse hover:")
-                text: i18n("Deform flows and particles while the pointer is over the wallpaper")
+                Kirigami.FormData.label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Mouse hover:")
+                text: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Deform flows and particles while the pointer is over the wallpaper")
                 checked: root.cfg_mouseHoverEnabled
                 onToggled: {
                     root.cfg_mouseHoverEnabled = checked
@@ -730,8 +737,8 @@ Item {
             }
 
             CheckBox {
-                Kirigami.FormData.label: i18n("Mouse click:")
-                text: i18n("Suspend the hover effect while the left button is held")
+                Kirigami.FormData.label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Mouse click:")
+                text: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Suspend the hover effect while the left button is held")
                 checked: root.cfg_mouseClickEnabled
                 onToggled: {
                     root.cfg_mouseClickEnabled = checked
@@ -740,8 +747,8 @@ Item {
             }
 
             CheckBox {
-                Kirigami.FormData.label: i18n("Mouse wheel:")
-                text: i18n("Enable wheel zoom and Shift+wheel panning")
+                Kirigami.FormData.label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Mouse wheel:")
+                text: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Enable wheel zoom and Shift+wheel panning")
                 checked: root.cfg_mouseWheelEnabled
                 onToggled: {
                     root.cfg_mouseWheelEnabled = checked
@@ -750,8 +757,8 @@ Item {
             }
 
             CheckBox {
-                Kirigami.FormData.label: i18n("Energy saving:")
-                text: i18n("Pause automatically when the wallpaper is hidden or an output is fully covered")
+                Kirigami.FormData.label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Energy saving:")
+                text: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Pause automatically when the wallpaper is hidden or an output is fully covered")
                 checked: root.cfg_pauseWhenHidden
                 onToggled: {
                     root.cfg_pauseWhenHidden = checked
@@ -759,8 +766,8 @@ Item {
                 }
             }
             CheckBox {
-                Kirigami.FormData.label: i18n("Rendering:")
-                text: i18n("Completely pause the wallpaper and GPU rendering (disable to resume)")
+                Kirigami.FormData.label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Rendering:")
+                text: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Completely pause the wallpaper and GPU rendering (disable to resume)")
                 checked: root.cfg_renderingPaused
                 onToggled: {
                     root.cfg_renderingPaused = checked
@@ -773,7 +780,7 @@ Item {
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
             opacity: 0.7
-            text: i18n("The Ultra preset uses the v24 220×220 mesh with 32-bit indices. Left-click gradually attenuates the deformation; after release, the effect returns progressively. Particles follow the active flows. The wheel performs smooth zoom around the pointer up to 3.50×. Upper, center and lower flows are independent; with Multiscreen enabled, waves, perspective, zoom and particles belong to one global space cropped for each monitor.")
+            text: i18nd("plasma_wallpaper_org.xmbflow.interactive", "The Ultra preset uses the v24 220×220 mesh with 32-bit indices. Left-click gradually attenuates the deformation; after release, the effect returns progressively. Particles follow the active flows. The wheel performs smooth zoom around the pointer up to 3.50×. Upper, center and lower flows are independent; with Multiscreen enabled, waves, perspective, zoom and particles belong to one global space cropped for each monitor.")
         }
     }
     }

@@ -34,6 +34,7 @@ kpackagetool6 --type Plasma/Wallpaper --remove "$PLUGIN_ID" >/dev/null 2>&1 || t
 rm -rf "$HOME/.local/share/plasma/wallpapers/$PLUGIN_ID"
 
 kpackagetool6 --type Plasma/Wallpaper --install "$ROOT/package"
+"$ROOT/scripts/manage-locale-catalog.sh" install
 
 echo
 echo "XMB Interactive Flow nativo installato."
