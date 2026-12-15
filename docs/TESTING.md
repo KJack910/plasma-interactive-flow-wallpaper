@@ -7,7 +7,22 @@ The CTest suite covers:
 - zoom limits;
 - mesh visibility;
 - mesh geometry and deduplication;
-- deterministic particle sprite/trail buffer contents and trail-density bounds;
+- deterministic particle and fragment buffers and trail-density bounds;
+- volumetric particle inertia and fixed-step timing; gentle return to the
+  current guide, and stronger gestures that allow another guide to capture a
+  particle without a position jump, using velocity relative to the moving guide;
+- projected particle motion during mouse press and release, replayed at
+  two-monitor size and minimum zoom: depth saturation, response to passing
+  wave pulses, and transition from free flight back to the guide, including
+  the largest per-tick change in projected velocity as hover settles;
+- independent fragment emission, drift, fade and lifetime multiplier, with
+  birth lane preserved through emitter capture and no teleport on respawn;
+  an airborne head finishes and fades before respawning at the opposite edge;
+- 3D ribbon guidance with frozen particle transport and impact fronts that
+  travel in both directions, get stronger with relative crossing speed and
+  attenuate with distance along the guide;
+  check projected impact origin, visibility at minimum zoom, weaker transmitted
+  fronts at ribbon crossings, and no transfer between ribbons separated in depth;
 - CPU/GPU spline equivalence when an OpenGL 3.3 context is available;
 - the GPU spline path (marked skipped by CTest when the headless environment
   cannot create an OpenGL 3.3 context);
@@ -52,8 +67,25 @@ python3 tests/test-kscreen-topology.py
 18. Run `scripts/multiscreen-diagnose.sh` and verify that it reports the actual output names, rectangles and virtual bounds.
 19. Confirm grid continuity at monitor seams, including unequal and vertically offset outputs.
 20. Toggle `Energy saving` off; verify that a fully covered output keeps rendering, then enable it and verify the covered-output pause resumes.
-21. At zoom 0.40–3.50, confirm waves and particles cover the physical outputs rather than collapsing into a centered band; framebuffer edges clip the fixed expanded source domain. Test Shift+wheel and cursor-pivot zoom, including camera direction, cursor focus and zoom-in/out behavior. Verify particle pulses meet their trails cleanly and the field remains continuous across monitor seams.
+21. At zoom 0.40–3.50, confirm waves and particles cover the physical outputs rather than collapsing into a centered band; framebuffer edges clip the fixed expanded source domain. Test Shift+wheel and cursor-pivot zoom, including camera direction, cursor focus and zoom-in/out behavior. Verify that fragments drift independently and cross linked monitor seams without jumping.
 22. Run `scripts/diagnose.sh` and inspect the `plasmashell` log.
+23. In volumetric 3D, sweep the cursor gently, then repeat with more force near
+    adjacent guides. Gentle deflections should settle back; strong ones may
+    launch the particle briefly. It should return if no other guide is close
+    in 3D and aligned with its travel. Look for sparse fragments that move and
+    fade independently. Pan to the source edge and check for a gradual fade
+    rather than an airborne head jumping at a wrap. Change flow counts while
+    the wallpaper is running and check particles use the new guides. Repeat
+    at 15 and 120 FPS and check that Pseudo-2D retains its direct cursor
+    response and has no fragments.
+24. In volumetric 3D, push a luminous particle across its ribbon with the
+    cursor. A stronger crossing should produce a more visible bend that moves
+    along the ribbon in both directions, stronger with the flow. A highlight
+    should travel with the bend; the fragments must not create extra impulses.
+    Check that the pulse widens and weakens as it travels across
+    linked outputs. Where two ribbons approach, look for a weaker moving bend
+    on the receiving ribbon. The waves should settle without residual motion
+    from the impact, and the effect should be absent in Pseudo-2D.
 
 ## Acceptance criteria
 

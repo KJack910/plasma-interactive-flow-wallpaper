@@ -7,6 +7,7 @@
 #include "splinetexture.h"
 #include "splinetexturegpu.h"
 #include "particlegeometry.h"
+#include "particlemotion.h"
 #include "palettecolor.h"
 
 #include <QEvent>
@@ -33,7 +34,9 @@
 #include <array>
 #include <cmath>
 #include <chrono>
-#include <limits>
+#include <cstddef>
+
+#include <tuple>
 #include <vector>
 #include <memory>
 
@@ -130,6 +133,9 @@ void main() {
 #version 330 core
 layout(location=0) in vec2 aPos;
 uniform sampler2D uSplineTex;
+uniform sampler2D uRibbonWake;
+uniform bool uRibbonWakeEnabled;
+uniform int uRibbonLane;
 uniform float uTime;
 uniform float flowSpeed;
 uniform float tension;
@@ -172,6 +178,7 @@ uniform int uParticleStyle;
 out vec3 vPos;
 out float vFilament;
 out float vDepth;
+out float vWakeGlow;
 void main() {
     vec2 uv = (aPos + 1.0) * 0.5;
 
@@ -257,6 +264,20 @@ void main() {
     float gestureDepth = 0.045 + min(sqrt(dot(uFlow, uFlow)) / 42.0, 1.0) * 0.085;
     p.z += depthPolarity * gestureDepth * influence * uPointerStrength * safeMask * guard;
     float perspective = 1.0 / (1.0 + clamp(p.z, -1.2, 1.2) * 0.095);
+    vWakeGlow = 0.0;
+    if (uRibbonWakeEnabled) {
+        // Match the particle's displayed X after cursor deformation and perspective,
+        // but before the shared camera or output clipping is applied.
+        float projectedU = 0.5 + p.x * perspective * uReferenceSizePx.x / (2.0 * max(uVirtualSizePx.x, 1.0));
+        float wakeX = (projectedU - uHorizontalDomain.x) / (uHorizontalDomain.y - uHorizontalDomain.x);
+        if (wakeX >= 0.0 && wakeX <= 1.0) {
+            vec2 wakeSize = vec2(textureSize(uRibbonWake, 0));
+            vec2 wakeUv = vec2(wakeX * (wakeSize.x - 1.0) + 0.5, float(uRibbonLane) + 0.5) / wakeSize;
+            float wake = texture(uRibbonWake, wakeUv).r * (1.0 - 0.65 * aPos.y * aPos.y);
+            p.y += wake;
+            vWakeGlow = smoothstep(0.003, 0.043, abs(wake));
+        }
+    }
     vec2 projected = p.xy * perspective;
     vec2 projectedBaseWorld = vec2(
         uVirtualSizePx.x * 0.5 + projected.x * uReferenceSizePx.x * 0.5,
@@ -276,6 +297,7 @@ void main() {
 in vec3 vPos;
 in float vFilament;
 in float vDepth;
+in float vWakeGlow;
 out vec4 oColor;
 uniform float opacity;
 uniform float brightness;
@@ -343,15 +365,18 @@ void main() {
         paletteColor = vec3(yiq.x) + rotatedI * vec3(0.956, -0.272, -1.106)
             + rotatedQ * vec3(0.621, -0.647, 1.703);
     }
-    oColor = vec4(paletteColor * depthLight, min(1.0, filamentBody * opacity * brightness * depthLight));
+    // Mark the moving bend using the ribbon's own color, not a second particle trail.
+    float crest = vWakeGlow * mix(0.055, 0.20, vFilament);
+    oColor = vec4(paletteColor * depthLight, min(1.0, (filamentBody + crest) * opacity * brightness * depthLight));
 }
 )GLSL";
 
     static constexpr const char *kParticleVertex = R"GLSL(
 #version 330 core
 layout(location=0) in vec3 aSeed;
-layout(location=1) in float aTrailAge;
-layout(location=2) in float aTrailEnabled;
+layout(location=2) in float aEmitter;
+layout(location=3) in vec4 aWorldPose;
+layout(location=4) in vec3 aVisual; // fragment opacity, size, active lane
 uniform float uTime;
 uniform float flowSpeed;
 uniform float ratio;
@@ -379,6 +404,7 @@ uniform vec2 uReferenceSizePx;
 uniform int uRenderStyle;
 uniform int uParticleStyle;
 uniform int uParticleSimulation;
+uniform vec2 uFramebufferSizePx;
 uniform int uParticleColorStyle;
 uniform vec3 uParticleCoreColor;
 uniform vec3 uParticleTrailColor;
@@ -392,15 +418,12 @@ uniform float uFlowColorAnimationTime;
 uniform vec3 uFlowUpperColor;
 uniform vec3 uFlowCenterColor;
 uniform vec3 uFlowLowerColor;
-uniform float uTrailLength;
 uniform int uTrailPass;
 uniform float uFlowGroupOffset;
 uniform float uFlowSpacing;
 out float vAlpha;
-out float vTrail;
-out vec2 vTrailAxis;
-out float vTrailDepth;
-out float vTrailLine;
+out vec2 vFragmentUv;
+
 out vec3 vParticleColor;
 
 vec3 particleTint(int style, vec3 seed, float timeValue)
@@ -500,9 +523,19 @@ void laneParameters(int lane, out float laneY, out float phase, out float varian
     variant = 0.25 + seed * 2.40;
 }
 
+// Match XmbParticles::particlePerspective so picking and impacts use the drawn X/Y.
+float particlePerspective(float z) {
+    float magnitude = abs(z);
+    float edge = clamp((magnitude - 0.8) / 0.8, 0.0, 1.0);
+    float depth = min(magnitude, 0.8) + 0.8 * edge * (1.0 - 0.5 * edge);
+    return 1.0 / (1.0 + sign(z) * depth * 0.28);
+}
+
 void main() {
     int totalFlows = uUpperCount + uCenterCount + uLowerCount;
-    if (totalFlows <= 0) {
+    bool fragment = uTrailPass == 1;
+    vFragmentUv = vec2(0.0);
+    if (totalFlows <= 0 || (fragment && aVisual.x <= 0.0)) {
         vAlpha = 0.0;
         gl_PointSize = 0.0;
         gl_Position = vec4(3.0, 3.0, 0.0, 1.0);
@@ -511,16 +544,12 @@ void main() {
 
     float sizeScale = (uParticleStyle == 1) ? 2.2 : (uParticleStyle == 2 ? (0.65 + aSeed.z * 1.8) : 0.8);
     float pointSize = (aSeed.z * ptSizeVar + ptSizeBase) * sizeScale;
-    float trailAge = (uParticleSimulation == 1) ? aTrailAge * uTrailLength : 0.0;
-    float time = uTime * flowSpeed - trailAge * 0.42;
-    float interactionAge = mix(0.45, 1.0, exp(-trailAge * 1.8));
+    bool volumetric = uParticleSimulation == 1;
+    float time = uTime * flowSpeed;
     // Every particle belongs to one of the active XMB flow lanes.
-    int lane = min(totalFlows - 1,
+    int lane = volumetric ? int(aVisual.z) : min(totalFlows - 1,
         int(floor(fract(aSeed.x * 17.713 + aSeed.y * 31.117) * float(totalFlows))));
-    float laneY;
-    float lanePhase;
-    float laneVariant;
-    laneParameters(lane, laneY, lanePhase, laneVariant);
+
     int flowGroup = lane < uUpperCount ? 0
         : (lane < uUpperCount + uCenterCount ? 1 : 2);
     vParticleColor = uParticleColorStyle == 4
@@ -534,155 +563,77 @@ void main() {
     // Scale normalized travel speed so pixels/second remain close to the
     // original single-monitor behavior as virtual desktop width grows.
     float travelScale = uReferenceSizePx.x / max(uVirtualSizePx.x, 1.0);
-    float drift = fract(aSeed.y * 50.0 + time * (0.055 + aSeed.x * 0.035) * travelScale);
-    float trailLife = 1.0 - smoothstep(0.02, 0.99, drift);
-    float trailMask = aTrailEnabled;
-    vTrail = trailMask;
-    vTrailLine = trailMask * exp(-trailAge * 2.4);
-    // The wrapped transport is discontinuous at the desktop edges. Do not
-    // connect history samples across that teleport.
-    float wrapGuard = step(0.06, drift) * step(drift, 0.94);
-    vTrailLine *= wrapGuard;
-    pointSize *= mix(1.0, mix(0.45, 5.50, pow(trailLife, 0.72)), trailMask);
-    // Symmetric horizontal overscan, matching the wave mesh domain.
-    // Symmetric coverage around the virtual-desktop center. The extra span
-    // keeps the left edge populated when zoom reaches its minimum.
-    float globalU = uHorizontalDomain.y - drift * (uHorizontalDomain.y - uHorizontalDomain.x);
-    globalU += sin(time * 0.9 * travelScale + aSeed.y * 15.0 + aSeed.x * 9.0) * 0.0175;
-    if (uHorizontalDomain.x == 0.0)
-        globalU = clamp(globalU, 0.0, 1.0);
-    float particleWorldX = globalU * uVirtualSizePx.x;
-    float x = (particleWorldX - uVirtualSizePx.x * 0.5)
-        * 2.0 / max(uReferenceSizePx.x, 1.0);
-    float phaseU = particleWorldX / max(uReferenceSizePx.x, 1.0);
-    float waveX = phaseU * 2.0 - 1.0;
-
-    // Follow the selected flow instead of occupying an unrelated independent
-    // band. Jitter keeps the particles around the ribbon rather than exactly
-    // on one mathematical line.
-    float carrier =
-        sin(waveX * 3.1 + (uTime + lanePhase) * flowSpeed * 0.8 + laneVariant * 1.6)
-        * (0.020 + 0.006 * laneVariant);
-    carrier += sin(waveX * 6.4 + (uTime + lanePhase) * flowSpeed * 0.43)
-        * 0.018;
-    float ribbonSpread = (aSeed.z - 0.55) * 0.30
-        + sin(time * 0.31 + aSeed.x * 31.0 + aSeed.y * 17.0) * 0.055;
-    float y = laneY + carrier + ribbonSpread;
-
-    float depthSeed = aSeed.z * 2.0 - 1.0;
-    float z = depthSeed * 0.26
-        + sin(time * 0.21 + aSeed.x * 31.0 + aSeed.y * 17.0) * 0.055;
-    // The pseudo-2D field travels left, therefore its tail points right.
-    // In 3D this velocity also carries the depth component of the orbit.
-    vec3 trailVelocity = vec3(-0.24 - aSeed.x * 0.15, 0.0, 0.0);
-    if (uParticleSimulation == 1) {
-        // Stable volumetric orbit: deterministic seeds and the shared clock
-        // keep all virtual-screen renderers on the same 3D particle state.
-        float depthPhase = time * (0.22 + aSeed.x * 0.13)
-            + aSeed.x * 19.7 + aSeed.y * 13.1;
-        float orbit = sin(depthPhase);
-        z = depthSeed * 0.78 + orbit * 0.22;
-        y += cos(depthPhase * 0.83 + laneVariant) * (0.035 + abs(z) * 0.075);
-        x += sin(depthPhase * 0.61 + lanePhase) * (0.018 + abs(z) * 0.045);
-
-        // Derivative of the volumetric orbit. Combine it with the dominant
-        // right-to-left transport, then reverse it to obtain the tail axis.
-        float depthRate = flowSpeed * (0.22 + aSeed.x * 0.13);
-        float orbitDx = cos(depthPhase * 0.61 + lanePhase)
-            * 0.61 * depthRate * (0.018 + abs(z) * 0.045);
-        float orbitDy = -sin(depthPhase * 0.83 + laneVariant)
-            * 0.83 * depthRate * (0.035 + abs(z) * 0.075);
-        float orbitDz = cos(depthPhase) * depthRate * 0.22;
-        trailVelocity = vec3(-0.24 - aSeed.x * 0.15 + orbitDx, orbitDy, orbitDz);
+    float drift = volumetric ? aWorldPose.w
+        : fract(aSeed.y * 50.0 + time * (0.055 + aSeed.x * 0.035) * travelScale);
+    float emitterLife = 1.0 - smoothstep(0.02, 0.99, drift);
+    if (fragment)
+        pointSize = (2.5 + aSeed.z * 1.4) * aVisual.y;
+    else if (volumetric && aEmitter > 0.0)
+        pointSize *= 1.0 + 0.65 * emitterLife;
+    vec3 p = aWorldPose.xyz;
+    if (!volumetric) {
+        float laneY;
+        float lanePhase;
+        float laneVariant;
+        laneParameters(lane, laneY, lanePhase, laneVariant);
+        float globalU = uHorizontalDomain.y - drift * (uHorizontalDomain.y - uHorizontalDomain.x);
+        globalU += sin(time * 0.9 * travelScale + aSeed.y * 15.0 + aSeed.x * 9.0) * 0.0175;
+        if (uHorizontalDomain.x == 0.0)
+            globalU = clamp(globalU, 0.0, 1.0);
+        float particleWorldX = globalU * uVirtualSizePx.x;
+        float waveX = particleWorldX / max(uReferenceSizePx.x, 1.0) * 2.0 - 1.0;
+        float carrier = sin(waveX * 3.1 + (uTime + lanePhase) * flowSpeed * 0.8 + laneVariant * 1.6)
+            * (0.020 + 0.006 * laneVariant);
+        carrier += sin(waveX * 6.4 + (uTime + lanePhase) * flowSpeed * 0.43) * 0.018;
+        float seedPhase = aSeed.x * 31.0 + aSeed.y * 17.0;
+        p = vec3((particleWorldX - uVirtualSizePx.x * 0.5) * 2.0 / max(uReferenceSizePx.x, 1.0),
+                 laneY + carrier + (aSeed.z - 0.55) * 0.30 + sin(time * 0.31 + seedPhase) * 0.055,
+                 (aSeed.z * 2.0 - 1.0) * 0.26 + sin(time * 0.21 + seedPhase) * 0.055);
     }
 
     float opVar = mix(
         sin(time * (aSeed.x + 0.5) * 12.0 + aSeed.y * 10.0),
         sin(time * (aSeed.y + 1.5) * 6.0 + aSeed.x * 4.0),
-        clamp(y * 0.5 + 0.5, 0.0, 1.0)) * aSeed.x + aSeed.y;
+        clamp(p.y * 0.5 + 0.5, 0.0, 1.0)) * aSeed.x + aSeed.y;
     vAlpha = opVar * opVar * (1.0 - fract(aSeed.x + time * 0.00285));
-    vAlpha *= mix(1.0, min(1.0, 1.75 * pow(trailLife, 0.62)), trailMask);
-    vAlpha *= exp(-trailAge * 2.4);
-    if (uTrailPass == 0 && trailAge > 0.0001) {
-        vAlpha = 0.0;
-    }
-
-    vec3 p = vec3(x, y, z);
+    if (fragment)
+        vAlpha = (0.42 + 0.22 * aSeed.y) * aVisual.x;
+    else if (volumetric)
+        vAlpha *= aVisual.x;
     float renderYSign = (uRenderStyle == 1) ? -1.0 : 1.0;
-    vTrailAxis = vec2(1.0, 0.0);
-    vTrailDepth = 0.0;
-    float basePerspective = 1.0 / (1.0 + clamp(p.z, -1.1, 1.1)
-        * (uParticleSimulation == 1 ? 0.24 : 0.085));
-    // Same interaction projection used by v1.0.5.
-    // Match the wave path: do not apply dynamic zoom before interaction.
-    vec2 projectedBase = p.xy * basePerspective;
-    vec2 interactionBaseWorld = vec2(
-        uVirtualSizePx.x * 0.5 + projectedBase.x * uReferenceSizePx.x * 0.5,
-        uVirtualSizePx.y * 0.5 - renderYSign * projectedBase.y * uReferenceSizePx.y * 0.5);
-    vec2 screen = interactionBaseWorld * uZoom + uZoomOffsetPx;
-    vec2 pointerFramebuffer = uPointer;
-    // The directional interaction source points from the particle to the
-    // cursor. Keeping this orientation makes positive X/Y signs carry the
-    // trail through the pointer instead of pushing it into an inner bend.
-    vec2 offset = pointerFramebuffer - screen;
-    float radius = clamp(uReferenceSizePx.x * 0.07 * uInteractionRadius, 32.0, 260.0);
-    vec2 contactOffset = offset / vec2(1.25, 1.0);
-    float distanceToPointer = sqrt(dot(contactOffset, contactOffset));
-    float influence = exp(-dot(contactOffset, contactOffset) / (radius * radius))
-        * (1.0 - smoothstep(radius * 0.65, radius * 1.5, distanceToPointer));
-    vec2 outside = max(max(uSafeRect.xy - screen, screen - uSafeRect.zw), vec2(0.0));
-    float safeDistance = sqrt(dot(outside, outside));
-    float safeMask = mix(1.0, smoothstep(0.0, 80.0, safeDistance), uProtected);
-    // Reactivity is intrinsic: larger particles receive a stronger impulse;
-    // mixed particles scale continuously with their individual size.
-    float particleResponse = (0.90 + aSeed.z * 0.20)
-        * (uParticleStyle == 1 ? 1.65 : (uParticleStyle == 2 ? 0.85 + aSeed.z * 0.95 : 0.75));
-    float agedInfluence = influence * interactionAge;
-    vec2 stretch = (offset * 0.38 + uFlow * 0.06)
-        * agedInfluence * uPointerStrength * safeMask * particleResponse;
-    if (uParticleSimulation == 1) {
-        float inverseMass = mix(1.30, 0.58, aSeed.z);
-        float depthResponse = mix(1.38, 0.62, clamp(p.z * 0.5 + 0.5, 0.0, 1.0));
-        vec2 tangent = vec2(-offset.y, offset.x)
-            / max(sqrt(dot(offset, offset)), 1.0);
-        stretch = stretch * inverseMass * depthResponse
-            + tangent * agedInfluence * uPointerStrength * (8.0 + 11.0 * aSeed.x);
-    }
-    float travel = sqrt(dot(stretch, stretch));
-    float guard = mix(1.0, min(1.0, safeDistance * 0.75 / max(travel, 0.001)), uProtected);
+    if (!volumetric) {
+        // Preserve the original direct cursor deformation in Pseudo-2D.
+        float basePerspective = 1.0 / (1.0 + clamp(p.z, -1.1, 1.1) * 0.085);
+        vec2 projectedBase = p.xy * basePerspective;
+        vec2 interactionBaseWorld = vec2(
+            uVirtualSizePx.x * 0.5 + projectedBase.x * uReferenceSizePx.x * 0.5,
+            uVirtualSizePx.y * 0.5 - renderYSign * projectedBase.y * uReferenceSizePx.y * 0.5);
+        vec2 screen = interactionBaseWorld * uZoom + uZoomOffsetPx;
+        vec2 offset = uPointer - screen;
+        float radius = clamp(uReferenceSizePx.x * 0.07 * uInteractionRadius, 32.0, 260.0);
+        vec2 contactOffset = offset / vec2(1.25, 1.0);
+        float distanceToPointer = sqrt(dot(contactOffset, contactOffset));
+        float influence = exp(-dot(contactOffset, contactOffset) / (radius * radius))
+            * (1.0 - smoothstep(radius * 0.65, radius * 1.5, distanceToPointer));
+        vec2 outside = max(max(uSafeRect.xy - screen, screen - uSafeRect.zw), vec2(0.0));
+        float safeDistance = sqrt(dot(outside, outside));
+        float safeMask = mix(1.0, smoothstep(0.0, 80.0, safeDistance), uProtected);
+        float particleResponse = (0.90 + aSeed.z * 0.20)
+            * (uParticleStyle == 1 ? 1.65 : (uParticleStyle == 2 ? 0.85 + aSeed.z * 0.95 : 0.75));
+        vec2 stretch = (offset * 0.38 + uFlow * 0.06)
+            * influence * uPointerStrength * safeMask * particleResponse;
+        float travel = sqrt(dot(stretch, stretch));
+        float guard = mix(1.0, min(1.0, safeDistance * 0.75 / max(travel, 0.001)), uProtected);
+        p.xy += vec2(stretch.x, -renderYSign * stretch.y) * uInteractionSign * 2.0
+            / (uReferenceSizePx * sqrt(clamp(uZoom, 0.40, 3.50))) * guard;
 
-    // Intentionally kept identical to v1.0.2/v1.0.5 mouse behavior.
-    p.xy += vec2(stretch.x, -renderYSign * stretch.y) * uInteractionSign * 2.0
-        / (uReferenceSizePx * sqrt(clamp(uZoom, 0.40, 3.50))) * guard;
+        float particleDepth = sin(aSeed.x * 47.0 + aSeed.y * 29.0);
+        float gestureDepth = 0.04 + min(sqrt(dot(uFlow, uFlow)) / 42.0, 1.0) * 0.08;
+        p.z += particleDepth * gestureDepth * influence * uPointerStrength * safeMask * guard;
+    }
+    float perspective = volumetric ? particlePerspective(p.z)
+        : 1.0 / (1.0 + clamp(p.z, -1.2, 1.2) * 0.095);
 
-    float particleDepth = sin(aSeed.x * 47.0 + aSeed.y * 29.0);
-    float gestureDepth = 0.04 + min(sqrt(dot(uFlow, uFlow)) / 42.0, 1.0) * 0.08;
-    float depthImpulse = particleDepth * gestureDepth * agedInfluence * uPointerStrength * safeMask * guard;
-    p.z += depthImpulse;
-    if (uParticleSimulation == 1) {
-        float volumetricImpulse = sin(aSeed.x * 47.0 + aSeed.y * 29.0)
-            * agedInfluence * uPointerStrength * 0.24 * guard;
-        p.z += volumetricImpulse;
-    }
-    float perspective = 1.0 / (1.0 + clamp(p.z, -1.2, 1.2)
-        * (uParticleSimulation == 1 ? 0.28 : 0.095));
-    if (uParticleSimulation == 1) {
-        // Project the tail sample as a real 3D point. This lets Z motion leave
-        // a visible mark through perspective instead of flattening the trail
-        // to the XY plane.
-        float velocityLength = max(length(trailVelocity), 0.0001);
-        vec3 tailSample = p - trailVelocity / velocityLength * 0.22;
-        float tailPerspective = 1.0 / (1.0 + clamp(tailSample.z, -1.2, 1.2) * 0.28);
-        vec2 projectedHead = p.xy * perspective;
-        vec2 projectedTail = tailSample.xy * tailPerspective;
-        vec2 projectedTrail = vec2(
-            projectedTail.x - projectedHead.x,
-            -renderYSign * (projectedTail.y - projectedHead.y));
-        if (length(projectedTrail) > 0.0001) {
-            vTrailAxis = normalize(projectedTrail);
-        }
-        vTrailDepth = clamp(trailVelocity.z * 8.0, -1.0, 1.0);
-    }
     vec2 projected = p.xy * perspective;
     vec2 projectedBaseWorld = vec2(
         uVirtualSizePx.x * 0.5 + projected.x * uReferenceSizePx.x * 0.5,
@@ -694,6 +645,11 @@ void main() {
     gl_PointSize = pointSize * zoomParticleScale
         * clamp(perspective, uParticleSimulation == 1 ? 0.55 : 0.72,
             uParticleSimulation == 1 ? 1.75 : 1.28);
+    // Clip the fragment's footprint at an output edge, not its center.
+    if (fragment) {
+        vFragmentUv = vec2(float(gl_VertexID & 1), float((gl_VertexID >> 1) & 1));
+        localNdc += (vFragmentUv * 2.0 - 1.0) * max(1.0, gl_PointSize) / uFramebufferSizePx;
+    }
     gl_Position = vec4(localNdc, clamp(p.z * 0.22, -0.95, 0.95), 1.0);
 }
 )GLSL";
@@ -701,58 +657,19 @@ void main() {
     static constexpr const char *kParticleFragment = R"GLSL(
 #version 330 core
 in float vAlpha;
-in float vTrail;
-in vec2 vTrailAxis;
-in float vTrailDepth;
-in float vTrailLine;
+in vec2 vFragmentUv;
+
 in vec3 vParticleColor;
 out vec4 oColor;
 uniform float particleOpacity;
 uniform float uTrailIntensity;
 uniform int uTrailPass;
 void main() {
-    if (uTrailPass == 1) {
-        float lineAlpha = vTrailLine * particleOpacity * 0.55 * uTrailIntensity;
-        if (lineAlpha < 0.002) discard;
-        oColor = vec4(vParticleColor * lineAlpha, lineAlpha);
-        return;
-    }
-
-    vec2 c = gl_PointCoord * 2.0 - 1.0;
+    vec2 c = (uTrailPass == 1 ? vFragmentUv : gl_PointCoord) * 2.0 - 1.0;
     float d = dot(c, c);
-    float normalSparkle = d < 1.0 ? (1.0 - d) * (1.0 - d) : 0.0;
-
-    // Particles travel right-to-left: the bright head is on the left and the
-    // tail fades behind it toward the right edge of the point sprite.
-    // Rotate point-sprite coordinates into the projected direction of travel.
-    // Local +X points from the head towards the tail. This preserves the old
-    // horizontal appearance in pseudo-2D and follows curved 3D trajectories.
-    vec2 centered = gl_PointCoord - vec2(0.5);
-    vec2 tailAxis = vTrailAxis;
-    vec2 normalAxis = vec2(-tailAxis.y, tailAxis.x);
-    vec2 uv = vec2(dot(centered, tailAxis), dot(centered, normalAxis))
-        + vec2(0.5);
-    // Keep a tiny forward lead, but overlap the luminous core with the
-    // line-strip trail, whose first vertex is anchored at the sprite center.
-    const float headAnchor = 0.45;
-    float head = exp(-dot(vec2((uv.x - headAnchor) * 7.0, (uv.y - 0.5) * 10.0),
-                          vec2((uv.x - headAnchor) * 7.0, (uv.y - 0.5) * 10.0)));
-    float depthShear = vTrailDepth * 0.24 * (1.0 - uv.x);
-    float depthCenter = 0.5 + depthShear;
-    float depthAmount = abs(vTrailDepth);
-    float tailWidth = exp(-abs(uv.y - depthCenter) * mix(18.0, 8.0, depthAmount));
-    float tailDecayRate = mix(3.8, 2.0, depthAmount);
-    float tailDecay = uv.x >= headAnchor ? exp(-(uv.x - headAnchor) * tailDecayRate) : 0.0;
-    float depthTrace = exp(-dot(vec2((uv.x - headAnchor) * 4.5,
-                                    (uv.y - depthCenter) * 12.0),
-                                vec2((uv.x - headAnchor) * 4.5,
-                                    (uv.y - depthCenter) * 12.0)))
-        * depthAmount * 0.55;
-    float shootingStar = max(head, max(tailWidth * tailDecay * 0.82, depthTrace));
-    float sparkle = mix(normalSparkle, shootingStar, vTrail);
+    float sparkle = d < 1.0 ? (1.0 - d) * (1.0 - d) : 0.0;
     if (sparkle < 0.002) discard;
-    float trailIntensity = mix(1.0, uTrailIntensity, vTrail);
-    float a = vAlpha * particleOpacity * sparkle * trailIntensity;
+    float a = vAlpha * particleOpacity * sparkle * (uTrailPass == 1 ? uTrailIntensity : 1.0);
     oColor = vec4(vParticleColor * a, 1.0);
 }
 )GLSL";
@@ -774,6 +691,29 @@ void main() {
         using Clock = std::chrono::steady_clock;
         static const auto start = Clock::now();
         return std::chrono::duration<qreal>(Clock::now() - start).count();
+    }
+
+    // Only GUI ticks mutate this world; Qt blocks the GUI during synchronize().
+    std::shared_ptr<XmbParticles::Motion> particleWorld(const QScreen *reference,
+                                                       const XmbParticles::Settings &settings)
+    {
+        if (!reference)
+            return std::make_shared<XmbParticles::Motion>(settings);
+        struct Entry {
+            const QScreen *reference;
+            std::weak_ptr<XmbParticles::Motion> motion;
+        };
+        static std::vector<Entry> worlds;
+        std::erase_if(worlds, [](const Entry &entry) { return entry.motion.expired(); });
+        for (const auto &entry : worlds) {
+            if (entry.reference == reference) {
+                if (auto world = entry.motion.lock(); world && world->settings() == settings)
+                    return world;
+            }
+        }
+        auto world = std::make_shared<XmbParticles::Motion>(settings);
+        worlds.push_back({reference, world});
+        return world;
     }
 
 } // namespace
@@ -864,6 +804,15 @@ public:
         m_viewportSizePx = src->m_viewportSizePx;
         m_virtualSizePx = src->m_virtualSizePx;
         m_referenceSizePx = src->m_referenceSizePx;
+        if (m_particleSimulation == 1 && src->m_particleMotion && !m_frozen && !m_renderingPaused
+            && src->m_particleMotion->settings() == src->particleMotionSettings()
+            && src->m_motionReferenceScreen == (m_multiscreenDebug ? nullptr : src->m_particleReferenceScreen)) {
+            src->m_particleMotion->frame(m_particleTime, float(m_trailLength), m_particleFrame);
+            m_particleFrameDirty = true;
+        } else {
+            m_particleFrame.sprites.clear();
+            m_particleFrame.fragments.clear();
+        }
 
         // Diagnostic mode isolates multiscreen geometry. It intentionally does
         // not change saved settings; it only suppresses interaction/zoom in the
@@ -973,6 +922,14 @@ private:
         m_gl->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
         m_gl->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
         m_gl->glTexImage2D(GL_TEXTURE_2D, 0, GL_R32F, kSplineTexW, kSplineTexH, 0, GL_RED, GL_FLOAT, nullptr);
+        m_gl->glGenTextures(1, &m_ribbonWakeTex);
+        m_gl->glBindTexture(GL_TEXTURE_2D, m_ribbonWakeTex);
+        m_gl->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        m_gl->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        m_gl->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        m_gl->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        m_gl->glTexImage2D(GL_TEXTURE_2D, 0, GL_R32F, XmbRibbon::columns, XmbRibbon::maxLanes,
+                           0, GL_RED, GL_FLOAT, nullptr);
         m_splineGpu = std::make_unique<XmbSpline::GpuGenerator>();
         if (!m_splineGpu->initialize(m_gl, m_splineTex))
         {
@@ -1013,8 +970,10 @@ private:
     {
         if (!m_gl)
             return;
-        if (m_particleTrailIbo)
-            m_gl->glDeleteBuffers(1, &m_particleTrailIbo);
+        m_gl->glDeleteBuffers(1, &m_particleMotionVbo);
+        m_gl->glDeleteBuffers(1, &m_trailMotionVbo);
+        m_particleMotionVbo = m_trailMotionVbo = 0;
+
         if (m_particleTrailVbo)
             m_gl->glDeleteBuffers(1, &m_particleTrailVbo);
         if (m_particleTrailVao)
@@ -1023,13 +982,13 @@ private:
             m_gl->glDeleteBuffers(1, &m_particleVbo);
         if (m_particleVao)
             m_gl->glDeleteVertexArrays(1, &m_particleVao);
-        m_particleTrailIbo = m_particleTrailVbo = m_particleTrailVao = 0;
+        m_particleTrailVbo = m_particleTrailVao = 0;
         m_particleVbo = m_particleVao = 0;
         m_builtParticleCount = 0;
         m_builtParticleBaseCount = 0;
         m_builtParticleSimulation = -1;
         m_builtTrailDensity = -1.0;
-        m_particleTrailIndexCount = 0;
+        m_particleFragmentCount = 0;
     }
 
     void cleanup()
@@ -1057,11 +1016,13 @@ private:
         }
         if (m_splineTex)
             m_gl->glDeleteTextures(1, &m_splineTex);
+        if (m_ribbonWakeTex)
+            m_gl->glDeleteTextures(1, &m_ribbonWakeTex);
         if (m_bgVbo)
             m_gl->glDeleteBuffers(1, &m_bgVbo);
         if (m_bgVao)
             m_gl->glDeleteVertexArrays(1, &m_bgVao);
-        m_splineTex = m_bgVbo = m_bgVao = 0;
+        m_splineTex = m_ribbonWakeTex = m_bgVbo = m_bgVao = 0;
     }
 
     void ensureGrid()
@@ -1134,6 +1095,24 @@ private:
         m_grid.lastColumn = last;
     }
 
+    void createMotionBuffer(GLuint &buffer, bool perInstance = false)
+    {
+        using XmbParticles::MotionVertex;
+        static_assert(sizeof(MotionVertex) == 7 * sizeof(float));
+        static_assert(offsetof(MotionVertex, alpha) == 4 * sizeof(float));
+        m_gl->glGenBuffers(1, &buffer);
+        m_gl->glBindBuffer(GL_ARRAY_BUFFER, buffer);
+        m_gl->glEnableVertexAttribArray(3);
+        m_gl->glVertexAttribPointer(3, 4, GL_FLOAT, GL_FALSE, sizeof(MotionVertex), nullptr);
+        m_gl->glEnableVertexAttribArray(4);
+        m_gl->glVertexAttribPointer(4, 3, GL_FLOAT, GL_FALSE, sizeof(MotionVertex),
+                                   reinterpret_cast<const void *>(offsetof(MotionVertex, alpha)));
+        if (perInstance) {
+            m_gl->glVertexAttribDivisor(3, 1);
+            m_gl->glVertexAttribDivisor(4, 1);
+        }
+    }
+
     void ensureParticles()
     {
         const int count = std::clamp(m_particleCount, 100, 30000);
@@ -1156,46 +1135,37 @@ private:
                            GLsizeiptr(data.spriteVertices.size() * sizeof(float)),
                            data.spriteVertices.data(), GL_STATIC_DRAW);
         m_gl->glEnableVertexAttribArray(0);
-        m_gl->glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 5 * sizeof(float), nullptr);
-        m_gl->glEnableVertexAttribArray(1);
-        m_gl->glVertexAttribPointer(1, 1, GL_FLOAT, GL_FALSE, 5 * sizeof(float),
-                                    reinterpret_cast<const void *>(3 * sizeof(float)));
+        m_gl->glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 4 * sizeof(float), nullptr);
         m_gl->glEnableVertexAttribArray(2);
-        m_gl->glVertexAttribPointer(2, 1, GL_FLOAT, GL_FALSE, 5 * sizeof(float),
-                                    reinterpret_cast<const void *>(4 * sizeof(float)));
+        m_gl->glVertexAttribPointer(2, 1, GL_FLOAT, GL_FALSE, 4 * sizeof(float),
+                                    reinterpret_cast<const void *>(3 * sizeof(float)));
+        if (volumetric)
+            createMotionBuffer(m_particleMotionVbo);
         m_gl->glBindVertexArray(0);
 
-        m_particleTrailIndexCount = 0;
-        if (!data.trailIndices.empty())
+        if (!data.fragmentVertices.empty())
         {
             m_gl->glGenVertexArrays(1, &m_particleTrailVao);
             m_gl->glGenBuffers(1, &m_particleTrailVbo);
-            m_gl->glGenBuffers(1, &m_particleTrailIbo);
+
             m_gl->glBindVertexArray(m_particleTrailVao);
             m_gl->glBindBuffer(GL_ARRAY_BUFFER, m_particleTrailVbo);
             m_gl->glBufferData(GL_ARRAY_BUFFER,
-                               GLsizeiptr(data.trailVertices.size() * sizeof(float)),
-                               data.trailVertices.data(), GL_STATIC_DRAW);
+                               GLsizeiptr(data.fragmentVertices.size() * sizeof(float)),
+                               data.fragmentVertices.data(), GL_STATIC_DRAW);
             m_gl->glEnableVertexAttribArray(0);
-            m_gl->glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 5 * sizeof(float), nullptr);
-            m_gl->glEnableVertexAttribArray(1);
-            m_gl->glVertexAttribPointer(1, 1, GL_FLOAT, GL_FALSE, 5 * sizeof(float),
-                                        reinterpret_cast<const void *>(3 * sizeof(float)));
-            m_gl->glEnableVertexAttribArray(2);
-            m_gl->glVertexAttribPointer(2, 1, GL_FLOAT, GL_FALSE, 5 * sizeof(float),
-                                        reinterpret_cast<const void *>(4 * sizeof(float)));
-            m_gl->glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_particleTrailIbo);
-            m_gl->glBufferData(GL_ELEMENT_ARRAY_BUFFER,
-                               GLsizeiptr(data.trailIndices.size() * sizeof(std::uint32_t)),
-                               data.trailIndices.data(), GL_STATIC_DRAW);
+            m_gl->glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 4 * sizeof(float), nullptr);
+            m_gl->glVertexAttribDivisor(0, 1);
+            createMotionBuffer(m_trailMotionVbo, true);
             m_gl->glBindVertexArray(0);
-            m_particleTrailIndexCount = GLsizei(data.trailIndices.size());
+            m_particleFragmentCount = GLsizei(data.trailCount * XmbParticles::fragmentSlots);
         }
 
         m_builtParticleCount = count;
         m_builtParticleBaseCount = count;
         m_builtParticleSimulation = m_particleSimulation;
         m_builtTrailDensity = trailDensity;
+        m_particleFrameDirty = true;
     }
 
     void generateSplineTexture()
@@ -1305,6 +1275,16 @@ private:
         m_gl->glEnable(GL_BLEND);
         m_gl->glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
         m_waveProgram.bind();
+        // One compact field per scene, not a per-vertex loop over particles.
+        const bool hasWake = m_particleSimulation == 1 && !m_multiscreenDebug && !m_particleFrame.sprites.empty();
+        m_waveProgram.setUniformValue("uRibbonWakeEnabled", hasWake);
+        m_waveProgram.setUniformValue("uRibbonWake", 1);
+        if (hasWake) {
+            m_gl->glActiveTexture(GL_TEXTURE1);
+            m_gl->glBindTexture(GL_TEXTURE_2D, m_ribbonWakeTex);
+            m_gl->glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, XmbRibbon::columns, XmbRibbon::maxLanes,
+                                  GL_RED, GL_FLOAT, m_particleFrame.wake.data());
+        }
         m_gl->glActiveTexture(GL_TEXTURE0);
         m_gl->glBindTexture(GL_TEXTURE_2D, m_splineTex);
         m_waveProgram.setUniformValue("uSplineTex", 0);
@@ -1314,69 +1294,29 @@ private:
         const int upperCount = std::clamp(m_upperFlowCount, 0, 4);
         const int centerCount = std::clamp(m_centerFlowCount, 0, 4);
         const int lowerCount = std::clamp(m_lowerFlowCount, 0, 4);
-        const auto laneRandom = [](int key)
-        {
-            const float raw = std::sin(float(key) * 12.9898f) * 43758.5453f;
-            return raw - std::floor(raw);
-        };
-
-        // Three real screen regions, not small offsets around the center.
-        // OpenGL NDC: +Y is the upper part of the screen, -Y the lower part.
-        // Divide the rendered surface into three horizontal bands of 30%.
-        // NDC Y is +1 at the top and -1 at the bottom; the centers of the
-        // outer bands therefore remain anchored near their respective edges.
-        const float upperBase = m_flowGroupOffset;
-        const float lowerBase = -m_flowGroupOffset;
-        const float regionalSpan = m_flowSpacing;
-        const float centerSpan = m_flowSpacing;
-
-        // Upper section. Multiple flows are distributed around the upper third.
-        for (int i = 0; i < upperCount; ++i)
-        {
-            m_waveProgram.setUniformValue("uWaveGroup", 0);
-            const float centered = (upperCount > 1)
-                                       ? (float(i) / float(upperCount - 1) - 0.5f)
-                                       : 0.0f;
-            const float seed = laneRandom(11 + i);
-            m_waveProgram.setUniformValue("uTime", float(m_waveTime + 0.20 + seed * 3.80));
-            m_waveProgram.setUniformValue("uWaveVariant", 0.25f + seed * 2.40f);
-            m_waveProgram.setUniformValue("uWaveYOffset", upperBase + centered * regionalSpan);
-            m_waveProgram.setUniformValue("opacity", 0.68f * std::pow(0.84f, float(i)));
-            m_gl->glDrawElements(GL_TRIANGLE_STRIP, m_grid.indexCount, GL_UNSIGNED_INT, nullptr);
-        }
-
-        // Center section. Values are symmetric around the visual center.
-        for (int i = 0; i < centerCount; ++i)
-        {
-            m_waveProgram.setUniformValue("uWaveGroup", 1);
-            const float centered = (centerCount > 1)
-                                       ? (float(i) / float(centerCount - 1) - 0.5f)
-                                       : 0.0f;
-            const float seed = laneRandom(101 + i);
-            m_waveProgram.setUniformValue("uTime", float(m_waveTime + 0.20 + seed * 3.80));
-            m_waveProgram.setUniformValue("uWaveVariant", 0.25f + seed * 2.40f);
-            m_waveProgram.setUniformValue("uWaveYOffset", centered * centerSpan);
-            m_waveProgram.setUniformValue("opacity", 0.74f * std::pow(0.84f, float(i)));
-            m_gl->glDrawElements(GL_TRIANGLE_STRIP, m_grid.indexCount, GL_UNSIGNED_INT, nullptr);
-        }
-
-        // Lower section. Symmetric to the upper section.
-        for (int i = 0; i < lowerCount; ++i)
-        {
-            m_waveProgram.setUniformValue("uWaveGroup", 2);
-            const float centered = (lowerCount > 1)
-                                       ? (float(i) / float(lowerCount - 1) - 0.5f)
-                                       : 0.0f;
-            const float seed = laneRandom(211 + i);
-            m_waveProgram.setUniformValue("uTime", float(m_waveTime + 0.20 + seed * 3.80));
-            m_waveProgram.setUniformValue("uWaveVariant", 0.25f + seed * 2.40f);
-            m_waveProgram.setUniformValue("uWaveYOffset", lowerBase + centered * regionalSpan);
-            m_waveProgram.setUniformValue("opacity", 0.64f * std::pow(0.84f, float(i)));
-            m_gl->glDrawElements(GL_TRIANGLE_STRIP, m_grid.indexCount, GL_UNSIGNED_INT, nullptr);
+        const std::array counts{upperCount, centerCount, lowerCount};
+        constexpr std::array baseOpacity{0.68f, 0.74f, 0.64f};
+        int row = 0;
+        for (int group = 0; group < int(counts.size()); ++group) {
+            for (int i = 0; i < counts[group]; ++i, ++row) {
+                const auto lane = XmbRibbon::lane(group, i, counts[group], m_flowGroupOffset, m_flowSpacing);
+                m_waveProgram.setUniformValue("uRibbonLane", row);
+                m_waveProgram.setUniformValue("uWaveGroup", group);
+                m_waveProgram.setUniformValue("uTime", float(m_waveTime + lane.phase));
+                m_waveProgram.setUniformValue("uWaveVariant", lane.variant);
+                m_waveProgram.setUniformValue("uWaveYOffset", lane.offset);
+                m_waveProgram.setUniformValue("opacity", baseOpacity[group] * std::pow(0.84f, float(i)));
+                m_gl->glDrawElements(GL_TRIANGLE_STRIP, m_grid.indexCount, GL_UNSIGNED_INT, nullptr);
+            }
         }
 
         m_gl->glBindVertexArray(0);
         m_waveProgram.release();
+        if (hasWake) {
+            m_gl->glActiveTexture(GL_TEXTURE1);
+            m_gl->glBindTexture(GL_TEXTURE_2D, 0);
+            m_gl->glActiveTexture(GL_TEXTURE0);
+        }
     }
 
     struct ParticleGpuQuerySlot
@@ -1455,6 +1395,23 @@ private:
 
     void renderParticles()
     {
+        if (m_particleSimulation == 1) {
+            if (m_particleFrame.sprites.size() != std::size_t(m_builtParticleCount)
+                || m_particleFrame.fragments.size() != std::size_t(m_particleFragmentCount))
+                return;
+            if (m_particleFrameDirty) {
+                const auto upload = [this](GLuint buffer, const auto &vertices) {
+                    m_gl->glBindBuffer(GL_ARRAY_BUFFER, buffer);
+                    m_gl->glBufferData(GL_ARRAY_BUFFER,
+                        GLsizeiptr(vertices.size() * sizeof(XmbParticles::MotionVertex)), vertices.data(), GL_STREAM_DRAW);
+                };
+                upload(m_particleMotionVbo, m_particleFrame.sprites);
+                if (m_trailMotionVbo)
+                    upload(m_trailMotionVbo, m_particleFrame.fragments);
+                m_gl->glBindBuffer(GL_ARRAY_BUFFER, 0);
+                m_particleFrameDirty = false;
+            }
+        }
         m_gl->glEnable(GL_BLEND);
         m_gl->glBlendFunc(GL_ONE, GL_ONE);
         m_particleProgram.bind();
@@ -1498,7 +1455,7 @@ private:
         m_particleProgram.setUniformValue("uFlowCenterColor", XmbPaletteColor::toVector3D(m_flowCenterColor));
         m_particleProgram.setUniformValue("uFlowLowerColor", XmbPaletteColor::toVector3D(m_flowLowerColor));
         m_particleProgram.setUniformValue("uTrailIntensity", float(m_trailIntensity));
-        m_particleProgram.setUniformValue("uTrailLength", float(m_trailLength));
+
         m_particleProgram.setUniformValue("uTrailPass", 0);
         m_particleProgram.setUniformValue("uSafeRect", QVector4D(0.f, 0.f, 0.f, 0.f));
         m_particleProgram.setUniformValue("uProtected", 0.f);
@@ -1516,6 +1473,8 @@ private:
         m_particleProgram.setUniformValue("uFlowSpacing", m_flowSpacing);
         m_particleProgram.setUniformValue("uViewportOriginPx", QVector2D(m_viewportOriginPx));
         m_particleProgram.setUniformValue("uViewportSizePx", QVector2D(m_viewportSizePx.width(), m_viewportSizePx.height()));
+        const auto framebufferSize = framebufferObject()->size();
+        m_particleProgram.setUniformValue("uFramebufferSizePx", QVector2D(framebufferSize.width(), framebufferSize.height()));
         m_particleProgram.setUniformValue("uVirtualSizePx", QVector2D(m_virtualSizePx.width(), m_virtualSizePx.height()));
         m_particleProgram.setUniformValue("uReferenceSizePx", QVector2D(m_referenceSizePx.width(), m_referenceSizePx.height()));
 
@@ -1524,6 +1483,9 @@ private:
         const int queryIndex = m_particleGpuTimersEnabled ? acquireParticleGpuQuerySlot() : -1;
         auto *querySlot = queryIndex >= 0
             ? &m_particleGpuQueries[std::size_t(queryIndex)] : nullptr;
+        const bool enablePointSize = m_particleSimulation == 1 && !m_gl->glIsEnabled(GL_PROGRAM_POINT_SIZE);
+        if (enablePointSize)
+            m_gl->glEnable(GL_PROGRAM_POINT_SIZE);
         if (querySlot)
             m_gl->glBeginQuery(GL_TIME_ELAPSED, querySlot->sprite);
         m_gl->glBindVertexArray(m_particleVao);
@@ -1534,24 +1496,22 @@ private:
             querySlot->spritePending = true;
         }
 
-        if (m_particleSimulation == 1 && m_particleTrailIndexCount > 0)
+        if (m_particleSimulation == 1 && m_particleFragmentCount > 0)
         {
             m_particleProgram.setUniformValue("uTrailPass", 1);
-            m_gl->glEnable(GL_PRIMITIVE_RESTART);
-            m_gl->glPrimitiveRestartIndex(std::numeric_limits<GLuint>::max());
-            m_gl->glLineWidth(2.0f);
+
             if (querySlot)
                 m_gl->glBeginQuery(GL_TIME_ELAPSED, querySlot->trail);
             m_gl->glBindVertexArray(m_particleTrailVao);
-            m_gl->glDrawElements(GL_LINE_STRIP, m_particleTrailIndexCount,
-                                 GL_UNSIGNED_INT, nullptr);
+            m_gl->glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, m_particleFragmentCount);
             if (querySlot)
             {
                 m_gl->glEndQuery(GL_TIME_ELAPSED);
                 querySlot->trailPending = true;
             }
-            m_gl->glDisable(GL_PRIMITIVE_RESTART);
         }
+        if (enablePointSize)
+            m_gl->glDisable(GL_PROGRAM_POINT_SIZE);
         m_gl->glBindVertexArray(0);
         m_particleProgram.release();
         if (m_particleGpuTimersEnabled)
@@ -1576,20 +1536,25 @@ private:
     GLuint m_bgVao = 0;
     GLuint m_bgVbo = 0;
     GLuint m_splineTex = 0;
+    GLuint m_ribbonWakeTex = 0;
     GpuGrid m_grid;
     std::vector<float> m_splineData;
     std::unique_ptr<XmbSpline::GpuGenerator> m_splineGpu;
 
     GLuint m_particleVao = 0;
     GLuint m_particleVbo = 0;
+    GLuint m_particleMotionVbo = 0;
+    GLuint m_trailMotionVbo = 0;
+    XmbParticles::Frame m_particleFrame;
+    bool m_particleFrameDirty = false;
     GLuint m_particleTrailVao = 0;
     GLuint m_particleTrailVbo = 0;
-    GLuint m_particleTrailIbo = 0;
+
     int m_builtParticleCount = 0;
     int m_builtParticleBaseCount = 0;
     int m_builtParticleSimulation = -1;
     double m_builtTrailDensity = -1.0;
-    GLsizei m_particleTrailIndexCount = 0;
+    GLsizei m_particleFragmentCount = 0;
     std::array<ParticleGpuQuerySlot, 3> m_particleGpuQueries{};
     int m_particleGpuQueryCursor = 0;
     bool m_particleGpuTimersEnabled = false;
@@ -1723,6 +1688,7 @@ void XmbRendererItem::updateTimerInterval()
 
 void XmbRendererItem::updateDesktopGeometry()
 {
+    m_particleReferenceScreen = nullptr;
     const qreal localWidth = std::max<qreal>(1.0, width());
     const qreal localHeight = std::max<qreal>(1.0, height());
 
@@ -1771,21 +1737,21 @@ void XmbRendererItem::updateDesktopGeometry()
 
     // Preserve the spatial frequency in pixels instead of stretching one wave
     // to fill the combined desktop. The phase reference is selected entirely
-    // from the active QScreen topology; connector names and development
-    // resolutions are never used.
+    // from the active QScreen topology, with a tie-break for stacked outputs.
     QScreen *reference = current;
+    const auto referenceOrder = [](QScreen *screen) {
+        const QRect g = screen->geometry();
+        return std::tuple(g.x(), g.width(), g.y(), g.height(), screen->name());
+    };
     for (QScreen *screen : siblings)
     {
-        if (!screen)
-            continue;
-        const QRect g = screen->geometry();
-        const QRect rg = reference->geometry();
-        if (g.x() < rg.x() || (g.x() == rg.x() && g.width() < rg.width()))
+        if (screen && referenceOrder(screen) < referenceOrder(reference))
         {
             reference = screen;
         }
     }
     m_referenceSizePx = QSizeF(reference->geometry().size());
+    m_particleReferenceScreen = reference;
 
     // Logical geometries are integer-valued in this topology. Rounding here
     // prevents sub-pixel noise from ever creating two slightly different seam
@@ -1997,6 +1963,40 @@ bool XmbRendererItem::eventFilter(QObject *watched, QEvent *event)
     return false;
 }
 
+XmbParticles::Settings XmbRendererItem::particleMotionSettings() const
+{
+    const auto domain = XmbMesh::sourceDomain();
+    return {
+        .virtualSize = m_virtualSizePx, .referenceSize = m_referenceSizePx,
+        .domainLeft = float(domain.left), .domainRight = float(domain.right),
+        .speed = float(m_particleSpeed), .waveSpeed = float(m_waveSpeed),
+        .groupOffset = float(m_flowGroupOffset), .spacing = float(m_flowSpacing),
+        .count = m_particleCount, .stride = XmbParticles::trailStride(m_trailDensity),
+        .upper = m_upperFlowCount, .center = m_centerFlowCount, .lower = m_lowerFlowCount,
+        .style = m_particleStyle, .mirrored = m_renderStyle == 1,
+    };
+}
+
+void XmbRendererItem::advanceParticleMotion()
+{
+    if (m_particleSimulation != 1 || m_upperFlowCount + m_centerFlowCount + m_lowerFlowCount == 0) {
+        m_particleMotion.reset();
+        return;
+    }
+    const auto settings = particleMotionSettings();
+    const auto *reference = m_multiscreenDebug ? nullptr : m_particleReferenceScreen;
+    if (!m_particleMotion || m_motionReferenceScreen != reference || m_particleMotion->settings() != settings) {
+        m_particleMotion = particleWorld(reference, settings);
+        m_motionReferenceScreen = reference;
+    }
+    m_particleMotion->advance(m_particleTime, {
+        .pointer = QVector2D(m_pointer), .flow = m_flow, .zoomOffset = QVector2D(m_zoomOffset),
+        .sign = {m_interactionDirection & 1 ? -1.f : 1.f, m_interactionDirection & 2 ? -1.f : 1.f},
+        .zoom = float(m_zoom), .radius = float(m_interactionRadius),
+        .strength = m_mouseHoverEnabled && !m_multiscreenDebug ? float(m_interactionStrength) : 0.0f,
+    }, m_waveTime);
+}
+
 void XmbRendererItem::tick()
 {
     if (m_frozen || m_renderingPaused
@@ -2004,7 +2004,8 @@ void XmbRendererItem::tick()
         return;
 
     const qint64 nowNs = m_clock.nsecsElapsed();
-    const qreal dt = std::clamp<qreal>((nowNs - m_lastNs) / 1.0e9, 0.001, 0.05);
+    const qreal elapsed = (nowNs - m_lastNs) / 1.0e9;
+    const qreal dt = std::clamp<qreal>(elapsed, 0.001, 0.05);
     m_lastNs = nowNs;
 
     updateDesktopGeometry();
@@ -2020,7 +2021,9 @@ void XmbRendererItem::tick()
     else
     {
         m_waveTime += dt;
-        m_particleTime += dt;
+        // Preserve real-time 3D motion at the 15 FPS limit, but don't catch up
+        // a long inactive interval with a single new cursor sample.
+        m_particleTime += m_particleSimulation == 1 && elapsed < 0.125 ? elapsed : dt;
     }
 
     // Keep interaction live while Plasma routes events to icons, menus, panels
@@ -2072,6 +2075,7 @@ void XmbRendererItem::tick()
     m_zoomOffset = XmbZoom::constrainNavigation(
         m_zoom, m_zoomOffset, surfaceSize);
 
+    advanceParticleMotion();
     update();
 }
 
@@ -2559,6 +2563,7 @@ void XmbRendererItem::leftReleased(qreal x, qreal y)
 }
 void XmbRendererItem::resetAnimation()
 {
+    m_particleMotion.reset();
     m_zoomReturningHome = false;
     m_waveTime = 0.0;
     m_particleTime = 137.0;

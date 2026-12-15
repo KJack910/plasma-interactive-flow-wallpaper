@@ -10,6 +10,11 @@
 #include <QTimer>
 #include <QVector2D>
 
+#include <memory>
+
+class QScreen;
+namespace XmbParticles { class Motion; struct Settings; }
+
 class XmbRendererItem : public QQuickFramebufferObject
 {
     Q_OBJECT
@@ -229,6 +234,8 @@ private:
     friend class XmbRenderer;
 
     int meshResolution() const;
+    XmbParticles::Settings particleMotionSettings() const;
+    void advanceParticleMotion();
 
     int m_quality = 3;
     int m_targetFps = 120;
@@ -293,6 +300,9 @@ private:
     qreal m_interactionStrength = 0.0;
     qreal m_waveTime = 0.0;
     qreal m_particleTime = 137.0;
+    std::shared_ptr<XmbParticles::Motion> m_particleMotion;
+    const QScreen *m_particleReferenceScreen = nullptr;
+    const QScreen *m_motionReferenceScreen = nullptr;
     // The linked renderer treats all virtual siblings as one logical-pixel
     // surface. Each wallpaper instance renders that same surface and clips it
     // to m_viewportOriginPx/m_viewportSizePx.

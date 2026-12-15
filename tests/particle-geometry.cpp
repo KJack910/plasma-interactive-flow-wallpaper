@@ -2,64 +2,39 @@
 
 #include <cassert>
 #include <cmath>
-#include <cstdint>
-#include <limits>
+
 #include <vector>
 
 int main()
 {
-    constexpr int segments = XmbParticles::trailSegments;
+    constexpr int slots = XmbParticles::fragmentSlots;
     const auto standard = XmbParticles::build(12000, false, 1.0);
-    assert(standard.spriteVertices.size() == 12000u * 5u);
-    assert(standard.trailVertices.empty());
-    assert(standard.trailIndices.empty());
+    assert(standard.spriteVertices.size() == 12000u * 4u);
+    assert(standard.fragmentVertices.empty());
     assert(standard.trailCount == 0);
 
     const auto volumetric = XmbParticles::build(12000, true, 1.0);
-    assert(volumetric.spriteVertices.size() == 12000u * 5u);
+    assert(volumetric.spriteVertices.size() == 12000u * 4u);
     assert(volumetric.trailCount == 60);
-    assert(volumetric.trailVertices.size() == 60u * segments * 5u);
-    assert(volumetric.trailIndices.size() == 60u * (segments + 1u));
+    assert(volumetric.fragmentVertices.size() == 60u * slots * 4u);
 
-    // Recreate the pre-split default records and confirm the same deterministic
-    // seeds, per-segment ages, flags and trail ordering are preserved.
+    // Preserve the original deterministic seeds and emitter ordering.
     std::vector<float> expectedSprites;
-    std::vector<float> expectedTrails;
-    std::vector<std::uint32_t> expectedIndices;
+    std::vector<float> expectedFragments;
     QRandomGenerator referenceRng(0x584D4236u);
     for (int i = 0; i < 12000; ++i) {
         const float a = float(referenceRng.generateDouble());
         const float b = float(referenceRng.generateDouble());
         const float c = std::pow(float(referenceRng.generateDouble()), 8.f) + 0.1f;
         const bool hasTrail = (i % 200 == 0);
-        expectedSprites.insert(expectedSprites.end(), {a, b, c, 0.0f, hasTrail ? 1.0f : 0.0f});
+        expectedSprites.insert(expectedSprites.end(), {a, b, c, hasTrail ? 1.0f : 0.0f});
         if (!hasTrail)
             continue;
-        const std::uint32_t first = std::uint32_t(expectedTrails.size() / 5u);
-        for (int segment = 0; segment < segments; ++segment) {
-            expectedTrails.insert(expectedTrails.end(),
-                {a, b, c, float(segment) / float(segments - 1), 1.0f});
-            expectedIndices.push_back(first + std::uint32_t(segment));
-        }
-        expectedIndices.push_back(std::numeric_limits<std::uint32_t>::max());
+        for (int slot = 0; slot < slots; ++slot)
+            expectedFragments.insert(expectedFragments.end(), {a, b, c, 1.0f});
     }
     assert(volumetric.spriteVertices == expectedSprites);
-    assert(volumetric.trailVertices == expectedTrails);
-    assert(volumetric.trailIndices == expectedIndices);
-
-    // At default density, trail sprite seeds and their head samples are exact.
-    for (int trail = 0; trail < volumetric.trailCount; ++trail) {
-        const std::size_t particle = std::size_t(trail * 200);
-        const std::size_t trailHead = std::size_t(trail * segments) * 5u;
-        for (int component = 0; component < 3; ++component)
-            assert(volumetric.spriteVertices[particle * 5u + std::size_t(component)]
-                   == volumetric.trailVertices[trailHead + std::size_t(component)]);
-        assert(volumetric.trailVertices[trailHead + 3u] == 0.0f);
-        assert(volumetric.trailVertices[trailHead + 4u] == 1.0f);
-        assert(volumetric.trailVertices[trailHead + (segments - 1u) * 5u + 3u] == 1.0f);
-        assert(volumetric.trailIndices[std::size_t(trail) * (segments + 1u) + segments]
-               == std::numeric_limits<std::uint32_t>::max());
-    }
+    assert(volumetric.fragmentVertices == expectedFragments);
 
     const auto sparse = XmbParticles::build(12000, true, 0.25);
     const auto dense = XmbParticles::build(12000, true, 2.0);
@@ -68,9 +43,10 @@ int main()
     assert(XmbParticles::trailStride(1.0) == 200);
 
     // Density only changes trail membership, never the number or random seeds of sprites.
-    for (std::size_t particle = 0; particle < volumetric.spriteVertices.size() / 5u; ++particle) {
+    for (std::size_t particle = 0; particle < volumetric.spriteVertices.size() / 4u; ++particle) {
         for (int component = 0; component < 3; ++component) {
-            const std::size_t offset = particle * 5u + std::size_t(component);
+            const std::size_t offset = particle * 4u + std::size_t(component);
+            assert(standard.spriteVertices[offset] == volumetric.spriteVertices[offset]);
             assert(sparse.spriteVertices[offset] == volumetric.spriteVertices[offset]);
             assert(dense.spriteVertices[offset] == volumetric.spriteVertices[offset]);
         }

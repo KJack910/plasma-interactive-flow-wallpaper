@@ -34,14 +34,14 @@ for (const [name, defaultValue] of particleControls) {
 }
 assert.match(rendererSource, /uParticleColorStyle/);
 assert.match(rendererSource, /uTrailIntensity/);
-assert.match(rendererSource, /uTrailLength/);
+assert.match(rendererSource, /m_particleMotion->frame\(m_particleTime, float\(m_trailLength\)/);
 assert.match(rendererSource, /glDrawArrays\(GL_POINTS, 0, m_builtParticleCount\)/,
     "the sprite pass must draw only the configured base particle count");
-assert.ok(rendererSource.indexOf("glBindVertexArray(m_particleTrailVao)") >= 0
-    && rendererSource.indexOf("glDrawElements(GL_LINE_STRIP") > rendererSource.indexOf("glBindVertexArray(m_particleTrailVao)"),
-    "trail history must use its separate VAO and draw pass");
+assert.match(rendererSource, /glBindVertexArray\(m_particleTrailVao\);\s*m_gl->glDrawArraysInstanced\(GL_TRIANGLE_STRIP, 0, 4, m_particleFragmentCount\)/,
+    "the fragment footprint must be clipped at the viewport, not culled by its center");
+assert.match(rendererSource, /src->m_particleMotion->settings\(\) == src->particleMotionSettings\(\)/,
+    "a render snapshot must not mix old particle lanes with new topology");
 assert.match(particleGeometry, /defaultTrailStride = 200/);
-assert.match(particleGeometry, /trailSegments = 32/);
 assert.match(rendererSource, /XMB_PARTICLE_GPU_TIMERS/);
 assert.match(rendererSource, /GL_QUERY_RESULT_AVAILABLE/);
 assert.match(rendererSource, /GL_TIME_ELAPSED/);
@@ -253,25 +253,7 @@ assert.match(rendererSource, /m_waveProgram\.setUniformValue\("uHorizontalDomain
     "wave shader source domain must be explicitly selected");
 assert.match(rendererSource, /void renderParticles\(\)[\s\S]*?sourceDomain\(\)/,
     "particles must use the same fixed expanded source domain as the waves");
-const particleFragment = rendererSource
-    .split('static constexpr const char *kParticleFragment = R"GLSL(')[1]
-    ?.split(')GLSL";')[0];
-const headAnchorMatch = particleFragment?.match(/const float headAnchor = ([0-9.]+);/);
-assert.ok(headAnchorMatch, "the bright particle head must expose its shared trail anchor");
-const headAnchor = Number(headAnchorMatch[1]);
-assert.ok(Math.abs(headAnchor - 0.5) <= 0.05,
-    "the luminous head must overlap the trail line's center-anchored start");
-assert.ok(Math.exp(-Math.pow((0.5 - headAnchor) * 7.0, 2.0)) >= 0.85,
-    "the head glow must remain strong at the trail line attachment point");
-assert.ok(particleFragment?.includes("uv.x - headAnchor"),
-    "the sparkle head must use the shared trail attachment anchor");
-assert.ok(particleFragment?.includes("uv.x >= headAnchor ? exp(-(uv.x - headAnchor)"),
-    "the internal particle tail must begin at the same anchor as its pulse");
-assert.ok(particleFragment?.includes("float depthTrace = exp(-dot(vec2((uv.x - headAnchor) * 4.5,"),
-    "the volumetric depth trace must follow the same luminous head anchor");
-const depthTrace = particleFragment?.split("float depthTrace =")[1]?.split("* depthAmount")[0];
-assert.equal((depthTrace?.match(/uv.x - headAnchor/g) ?? []).length, 2,
-    "both depth-trace coordinates must use the luminous head anchor");
+
 assert.match(rendererSource, /wheel->modifiers\(\)\.testFlag\(Qt::ShiftModifier\)/,
     "Shift+wheel must remain a distinct camera-navigation interaction");
 const shiftWheelPath = rendererSource.indexOf("const bool navigateOnly = wheel->modifiers().testFlag(Qt::ShiftModifier)");

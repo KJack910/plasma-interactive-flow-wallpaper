@@ -16,6 +16,7 @@ add_library(xmbnativeplugin SHARED
     src/xmbnativeplugin.h
     src/xmbrendereritem.cpp
     src/xmbrendereritem.h
+    src/particlemotion.cpp
     src/systemusageitem.cpp
     src/systemusageitem.h
     src/outputvisibilitycontroller.cpp
@@ -53,6 +54,11 @@ add_executable(xmb_particlegeometry_test tests/particle-geometry.cpp)
 target_link_libraries(xmb_particlegeometry_test PRIVATE Qt6::Core)
 target_include_directories(xmb_particlegeometry_test PRIVATE "${CMAKE_SOURCE_DIR}/src")
 add_test(NAME xmb_particlegeometry COMMAND xmb_particlegeometry_test)
+
+add_executable(xmb_particlemotion_test tests/particle-motion.cpp src/particlemotion.cpp)
+target_link_libraries(xmb_particlemotion_test PRIVATE Qt6::Gui)
+target_include_directories(xmb_particlemotion_test PRIVATE "${CMAKE_SOURCE_DIR}/src")
+add_test(NAME xmb_particlemotion COMMAND xmb_particlemotion_test)
 
 add_executable(xmb_palettecolor_test tests/palette-color.cpp)
 target_link_libraries(xmb_palettecolor_test PRIVATE Qt6::Gui)
