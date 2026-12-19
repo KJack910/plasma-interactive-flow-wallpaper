@@ -1,5 +1,6 @@
 #include "particlemotion.h"
 #include "particlegeometry.h"
+#include "particleframepolicy.h"
 
 #include <algorithm>
 #include <cmath>
@@ -679,6 +680,65 @@ void checkCursorProducesImpact()
           "resuming after a gap does not resurrect an impact");
 }
 
+void checkLongGapResetMatchesFreshWorld()
+{
+    Settings settings;
+    settings.virtualSize = settings.referenceSize = {1920, 1080};
+    settings.count = 100;
+    settings.stride = 100;
+    Motion resumed(settings), fresh(settings);
+    Interaction impulse;
+    impulse.pointer = {960.0f, 540.0f};
+    impulse.flow = {30.0f, -12.0f};
+    impulse.strength = 1.8f;
+    advance(resumed, 137.0);
+    advance(resumed, 137.1, impulse);
+    advance(resumed, 137.2, impulse);
+
+    // A long gap resets temporal samples even when transport has wrapped meanwhile.
+    advance(resumed, 160.0);
+    advance(fresh, 160.0);
+    Frame resumedFrame, freshFrame;
+    resumed.frame(160.0, 1.0f, resumedFrame);
+    fresh.frame(160.0, 1.0f, freshFrame);
+    check(resumedFrame.sprites.size() == freshFrame.sprites.size()
+              && resumedFrame.fragments.size() == freshFrame.fragments.size(),
+          "a long-gap reset preserves the fresh world's frame dimensions");
+    for (std::size_t i = 0; i < resumedFrame.sprites.size(); ++i) {
+        check(distance(resumedFrame.sprites[i].pose, freshFrame.sprites[i].pose) < 1e-6f
+                  && resumedFrame.sprites[i].alpha == freshFrame.sprites[i].alpha
+                  && resumedFrame.sprites[i].lane == freshFrame.sprites[i].lane,
+              "a long-gap reset discards stale particle samples, cycles and flight state");
+    }
+    for (std::size_t i = 0; i < resumedFrame.fragments.size(); ++i) {
+        check(distance(resumedFrame.fragments[i].pose, freshFrame.fragments[i].pose) < 1e-6f
+                  && resumedFrame.fragments[i].alpha == freshFrame.fragments[i].alpha
+                  && resumedFrame.fragments[i].size == freshFrame.fragments[i].size,
+              "a long-gap reset discards stale fragments");
+    }
+    for (std::size_t i = 0; i < resumedFrame.wake.size(); ++i) {
+        check(resumedFrame.wake[i] == freshFrame.wake[i],
+              "a long-gap reset discards stale wakes");
+    }
+}
+
+void checkParticleFrameFallbackPolicy()
+{
+    using XmbParticles::FrameRenderMode;
+    using XmbParticles::frameRenderMode;
+    Frame complete;
+    complete.sprites.resize(4);
+    complete.fragments.resize(2);
+    check(frameRenderMode(true, true, complete, 4, 2) == FrameRenderMode::Volumetric,
+          "a complete volumetric snapshot uses volumetric rendering");
+    check(frameRenderMode(true, true, complete, 5, 2) == FrameRenderMode::Pseudo2D,
+          "an incomplete volumetric snapshot falls back without hiding particles");
+    check(frameRenderMode(false, true, complete, 4, 2) == FrameRenderMode::Pseudo2D,
+          "pseudo-2D rendering does not require a motion snapshot");
+    check(frameRenderMode(true, false, complete, 4, 2) == FrameRenderMode::Pseudo2D,
+          "a complete but invalidated old snapshot cannot be rendered as current");
+}
+
 
 }
 
@@ -691,6 +751,8 @@ int main()
     checkFragments();
     checkPropagatingImpact();
     checkCursorProducesImpact();
+    checkLongGapResetMatchesFreshWorld();
+    checkParticleFrameFallbackPolicy();
     checkLaneCapture();
     checkDetachedReturn();
     checkFilteredWakeFeedback();

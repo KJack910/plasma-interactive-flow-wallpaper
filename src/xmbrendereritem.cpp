@@ -7,6 +7,7 @@
 #include "splinetexture.h"
 #include "splinetexturegpu.h"
 #include "particlegeometry.h"
+#include "particleframepolicy.h"
 #include "particlemotion.h"
 #include "palettecolor.h"
 
@@ -808,10 +809,13 @@ public:
             && src->m_particleMotion->settings() == src->particleMotionSettings()
             && src->m_motionReferenceScreen == (m_multiscreenDebug ? nullptr : src->m_particleReferenceScreen)) {
             src->m_particleMotion->frame(m_particleTime, float(m_trailLength), m_particleFrame);
+            m_particleFrameReady = true;
             m_particleFrameDirty = true;
         } else {
             m_particleFrame.sprites.clear();
             m_particleFrame.fragments.clear();
+            m_particleFrameReady = false;
+            m_particleFrameDirty = false;
         }
 
         // Diagnostic mode isolates multiscreen geometry. It intentionally does
@@ -1139,8 +1143,14 @@ private:
         m_gl->glEnableVertexAttribArray(2);
         m_gl->glVertexAttribPointer(2, 1, GL_FLOAT, GL_FALSE, 4 * sizeof(float),
                                     reinterpret_cast<const void *>(3 * sizeof(float)));
-        if (volumetric)
+        if (volumetric) {
             createMotionBuffer(m_particleMotionVbo);
+            const std::vector<XmbParticles::MotionVertex> initialMotion((static_cast<std::size_t>(count)));
+            m_gl->glBindBuffer(GL_ARRAY_BUFFER, m_particleMotionVbo);
+            m_gl->glBufferData(GL_ARRAY_BUFFER,
+                GLsizeiptr(initialMotion.size() * sizeof(XmbParticles::MotionVertex)),
+                initialMotion.data(), GL_STREAM_DRAW);
+        }
         m_gl->glBindVertexArray(0);
 
         if (!data.fragmentVertices.empty())
@@ -1395,22 +1405,21 @@ private:
 
     void renderParticles()
     {
-        if (m_particleSimulation == 1) {
-            if (m_particleFrame.sprites.size() != std::size_t(m_builtParticleCount)
-                || m_particleFrame.fragments.size() != std::size_t(m_particleFragmentCount))
-                return;
-            if (m_particleFrameDirty) {
-                const auto upload = [this](GLuint buffer, const auto &vertices) {
-                    m_gl->glBindBuffer(GL_ARRAY_BUFFER, buffer);
-                    m_gl->glBufferData(GL_ARRAY_BUFFER,
-                        GLsizeiptr(vertices.size() * sizeof(XmbParticles::MotionVertex)), vertices.data(), GL_STREAM_DRAW);
-                };
-                upload(m_particleMotionVbo, m_particleFrame.sprites);
-                if (m_trailMotionVbo)
-                    upload(m_trailMotionVbo, m_particleFrame.fragments);
-                m_gl->glBindBuffer(GL_ARRAY_BUFFER, 0);
-                m_particleFrameDirty = false;
-            }
+        const auto frameMode = XmbParticles::frameRenderMode(
+            m_particleSimulation == 1, m_particleFrameReady, m_particleFrame,
+            std::size_t(m_builtParticleCount), std::size_t(m_particleFragmentCount));
+        const bool volumetricFrame = frameMode == XmbParticles::FrameRenderMode::Volumetric;
+        if (volumetricFrame && m_particleFrameDirty) {
+            const auto upload = [this](GLuint buffer, const auto &vertices) {
+                m_gl->glBindBuffer(GL_ARRAY_BUFFER, buffer);
+                m_gl->glBufferData(GL_ARRAY_BUFFER,
+                    GLsizeiptr(vertices.size() * sizeof(XmbParticles::MotionVertex)), vertices.data(), GL_STREAM_DRAW);
+            };
+            upload(m_particleMotionVbo, m_particleFrame.sprites);
+            if (m_trailMotionVbo)
+                upload(m_trailMotionVbo, m_particleFrame.fragments);
+            m_gl->glBindBuffer(GL_ARRAY_BUFFER, 0);
+            m_particleFrameDirty = false;
         }
         m_gl->glEnable(GL_BLEND);
         m_gl->glBlendFunc(GL_ONE, GL_ONE);
@@ -1432,7 +1441,7 @@ private:
         m_particleProgram.setUniformValue("uInteractionSign", interactionSign());
         m_particleProgram.setUniformValue("uRenderStyle", m_renderStyle);
         m_particleProgram.setUniformValue("uParticleStyle", m_particleStyle);
-        m_particleProgram.setUniformValue("uParticleSimulation", m_particleSimulation);
+        m_particleProgram.setUniformValue("uParticleSimulation", volumetricFrame ? 1 : 0);
         const int effectiveParticlePalette = m_linkFlowParticleColors
             ? flowParticlePalette(m_waveColorPalette) : m_particleColorStyle;
         m_particleProgram.setUniformValue("uParticleColorStyle", effectiveParticlePalette);
@@ -1483,7 +1492,7 @@ private:
         const int queryIndex = m_particleGpuTimersEnabled ? acquireParticleGpuQuerySlot() : -1;
         auto *querySlot = queryIndex >= 0
             ? &m_particleGpuQueries[std::size_t(queryIndex)] : nullptr;
-        const bool enablePointSize = m_particleSimulation == 1 && !m_gl->glIsEnabled(GL_PROGRAM_POINT_SIZE);
+        const bool enablePointSize = volumetricFrame && !m_gl->glIsEnabled(GL_PROGRAM_POINT_SIZE);
         if (enablePointSize)
             m_gl->glEnable(GL_PROGRAM_POINT_SIZE);
         if (querySlot)
@@ -1496,7 +1505,7 @@ private:
             querySlot->spritePending = true;
         }
 
-        if (m_particleSimulation == 1 && m_particleFragmentCount > 0)
+        if (volumetricFrame && m_particleFragmentCount > 0)
         {
             m_particleProgram.setUniformValue("uTrailPass", 1);
 
@@ -1546,6 +1555,7 @@ private:
     GLuint m_particleMotionVbo = 0;
     GLuint m_trailMotionVbo = 0;
     XmbParticles::Frame m_particleFrame;
+    bool m_particleFrameReady = false;
     bool m_particleFrameDirty = false;
     GLuint m_particleTrailVao = 0;
     GLuint m_particleTrailVbo = 0;
