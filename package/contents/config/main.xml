@@ -14,6 +14,8 @@
     </entry>
     <entry name="particleCount" type="Int">
       <label>Number of background particles.</label>
+      <min>100</min>
+      <max>60000</max>
       <default>12000</default>
     </entry>
     <entry name="waveSpeed" type="Double">
@@ -96,9 +98,103 @@
       <label>Rendering structure: original or altered.</label>
       <default>0</default>
     </entry>
+    <entry name="hashFlows" type="Bool">
+      <label>Draw flows made of hexadecimal hash values.</label>
+      <default>false</default>
+    </entry>
+    <entry name="mainFlowEnabled" type="Bool">
+      <label>Show the main ribbons.</label>
+      <default>true</default>
+    </entry>
+    <entry name="particlesEnabled" type="Bool">
+      <label>Show the particle flow.</label>
+      <default>true</default>
+    </entry>
+    <entry name="nebulaParticleFog" type="Bool">
+      <label>Show the independent volumetric nebula flow.</label>
+      <default>false</default>
+    </entry>
+    <entry name="nebulaDetail" type="Int">
+      <label>Nebula detail: 0 low, 1 medium, 2 high.</label>
+      <min>0</min><max>2</max><default>1</default>
+    </entry>
+    <entry name="nebulaStreamCount" type="Int">
+      <label>Legacy stream count for the central group.</label>
+      <min>0</min><max>3</max><default>0</default>
+    </entry>
+    <entry name="nebulaUpperFlowCount" type="Int">
+      <label>Number of upper nebula streams.</label>
+      <min>0</min><max>3</max><default>1</default>
+    </entry>
+    <entry name="nebulaCenterFlowCount" type="Int">
+      <label>Number of central nebula streams, or -1 to use the previous count.</label>
+      <min>-1</min><max>3</max><default>-1</default>
+    </entry>
+    <entry name="nebulaLowerFlowCount" type="Int">
+      <label>Number of lower nebula streams.</label>
+      <min>0</min><max>3</max><default>1</default>
+    </entry>
+    <entry name="nebulaGroupOffset" type="Double">
+      <label>Vertical separation between the nebula groups.</label>
+      <min>0.12</min><max>0.55</max><default>0.28</default>
+    </entry>
+    <entry name="nebulaFlowSpacing" type="Double">
+      <label>Vertical spacing between streams within a nebula group.</label>
+      <min>0.05</min><max>0.28</max><default>0.13</default>
+    </entry>
+    <entry name="nebulaExtraStreams" type="String">
+      <label>Settings for the additional nebula streams.</label>
+      <default></default>
+    </entry>
+    <entry name="nebulaSpeed" type="Double">
+      <label>Speed of the first nebula stream.</label>
+      <min>0.20</min><max>2.0</max><default>1.0</default>
+    </entry>
+    <entry name="nebulaIntensity" type="Double">
+      <label>Optical density of the fog around particles.</label>
+      <min>0.0</min><max>1.0</max><default>0.38</default>
+    </entry>
+    <entry name="nebulaSpread" type="Double">
+      <label>Cross-section size of the nebula.</label>
+      <min>0.55</min><max>1.45</max><default>0.85</default>
+    </entry>
+    <entry name="nebulaDepth" type="Double">
+      <label>Depth and perspective of the nebula flow.</label>
+      <min>0.35</min><max>1.40</max><default>1.0</default>
+    </entry>
+    <entry name="nebulaOffset" type="Double">
+      <label>Vertical position of the nebula flow.</label>
+      <min>-0.40</min><max>0.40</max><default>0.0</default>
+    </entry>
+    <entry name="nebulaPrimaryColor" type="String">
+      <default>#AD52FF</default>
+    </entry>
+    <entry name="nebulaSecondaryColor" type="String">
+      <default>#FF694D</default>
+    </entry>
+    <entry name="nebulaLightningColor" type="String">
+      <default>#D1E6FF</default>
+    </entry>
     <entry name="particleStyle" type="Int">
-      <label>Particle size profile: small, large or mixed.</label>
+      <label>Legacy particle size profile.</label>
       <default>0</default>
+    </entry>
+    <entry name="particleSize" type="Double">
+      <label>Particle diameter in pixels. Zero uses the saved legacy profile.</label>
+      <min>0.0</min><max>12.0</max><default>0.0</default>
+    </entry>
+    <entry name="particleMixedSizes" type="Bool">
+      <label>Assign one of the selected diameters to each particle.</label>
+      <default>false</default>
+    </entry>
+    <entry name="particleSizeCount" type="Int">
+      <min>2</min><max>3</max><default>2</default>
+    </entry>
+    <entry name="particleSecondSize" type="Double">
+      <min>1.0</min><max>12.0</max><default>4.5</default>
+    </entry>
+    <entry name="particleThirdSize" type="Double">
+      <min>1.0</min><max>12.0</max><default>7.0</default>
     </entry>
     <entry name="particleSimulation" type="Int">
       <label>Particle simulation: pseudo-2D or volumetric 3D.</label>

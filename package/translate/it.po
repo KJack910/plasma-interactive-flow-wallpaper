@@ -29,22 +29,6 @@ msgstr "CPU: %1%"
 msgid "GPU: %1%"
 msgstr "GPU: %1%"
 
-#: package/contents/ui/config.qml:297
-msgid "Particle profile:"
-msgstr "Profilo particellare:"
-
-#: package/contents/ui/config.qml:298
-msgid "Small"
-msgstr "Piccole"
-
-#: package/contents/ui/config.qml:298
-msgid "Large"
-msgstr "Grandi"
-
-#: package/contents/ui/config.qml:298
-msgid "Mixed"
-msgstr "Miste"
-
 #: package/contents/ui/config.qml:303
 msgid "Particle simulation:"
 msgstr "Simulazione particellare:"
@@ -277,39 +261,39 @@ msgstr "CPU"
 msgid "GPU (automatic CPU fallback)"
 msgstr "GPU (fallback CPU automatico)"
 
-#: package/contents/ui/config.qml:529
-msgid "Mesh quality:"
-msgstr "Qualità mesh:"
+#: package/contents/ui/config.qml:608
+msgid "Flow type:"
+msgstr "Tipo di flusso:"
 
-#: package/contents/ui/config.qml:530
+#: package/contents/ui/config.qml:610
 msgid "Soft (96)"
 msgstr "Soffice (96)"
 
-#: package/contents/ui/config.qml:530
+#: package/contents/ui/config.qml:611
 msgid "Crisp (140)"
 msgstr "Croccante (140)"
 
-#: package/contents/ui/config.qml:530
+#: package/contents/ui/config.qml:612
 msgid "Velvet (180)"
 msgstr "Velluto (180)"
 
-#: package/contents/ui/config.qml:530
+#: package/contents/ui/config.qml:613
 msgid "PS3 nostalgia (220)"
 msgstr "Nostalgia PS3 (220)"
 
-#: package/contents/ui/config.qml:530
+#: package/contents/ui/config.qml:614
 msgid "Creamy (320)"
 msgstr "Cremoso (320)"
 
-#: package/contents/ui/config.qml:530
+#: package/contents/ui/config.qml:615
 msgid "Definitely too much (440 × 320)"
 msgstr "Definitivamente troppo (440 × 320)"
 
-#: package/contents/ui/config.qml:530
+#: package/contents/ui/config.qml:616
 msgid "The GPU is crying (560 × 384)"
 msgstr "Il GPU piange (560 × 384)"
 
-#: package/contents/ui/config.qml:530
+#: package/contents/ui/config.qml:617
 msgid "Cosmically irresponsible (720 × 480)"
 msgstr "Cosmicamente irresponsabile (720 × 480)"
 
@@ -317,7 +301,7 @@ msgstr "Cosmicamente irresponsabile (720 × 480)"
 msgid "Target FPS:"
 msgstr "FPS target:"
 
-#: package/contents/ui/config.qml:550
+#: package/contents/ui/config.qml:692
 msgid "Particles:"
 msgstr "Particelle:"
 
@@ -526,3 +510,168 @@ msgstr ""
 
 #~ msgid "Automatically pause and resume each monitor"
 #~ msgstr "Pausa e riprendi automaticamente ogni monitor"
+
+#: package/contents/ui/config.qml:241
+msgid "Export wallpaper settings"
+msgstr "Esporta le impostazioni dello sfondo"
+
+#: package/contents/ui/config.qml:244 package/contents/ui/config.qml:260
+msgid "JSON files (*.json)"
+msgstr "File JSON (*.json)"
+
+#: package/contents/ui/config.qml:249
+#, javascript-format
+msgid "Could not export settings. %1"
+msgstr "Impossibile esportare le impostazioni. %1"
+
+#: package/contents/ui/config.qml:250
+msgid "Settings exported."
+msgstr "Impostazioni esportate."
+
+#: package/contents/ui/config.qml:349
+msgid "Export settings…"
+msgstr "Esporta impostazioni…"
+
+#: package/contents/ui/config.qml:618
+msgid "Hash flows"
+msgstr "Flussi hash"
+
+#: package/contents/ui/config.qml:631
+msgid "Hexadecimal values form the waves. Zoom in to read them."
+msgstr "Le onde sono formate da valori esadecimali. Aumenta lo zoom per leggerli."
+
+#: package/contents/ui/config.qml:257
+msgid "Import wallpaper settings"
+msgstr "Importa le impostazioni dello sfondo"
+
+#: package/contents/ui/config.qml:342
+msgid "Import settings…"
+msgstr "Importa impostazioni…"
+
+#: package/contents/ui/config.qml:270
+msgid "Settings imported. Click Apply to save them."
+msgstr "Impostazioni importate. Fai clic su Applica per salvarle."
+
+#: package/contents/ui/config.qml:272
+msgid "Could not read the settings file."
+msgstr "Impossibile leggere il file delle impostazioni."
+
+#: package/contents/ui/config.qml:274
+msgid "This file does not contain valid XMB Flow settings."
+msgstr "Il file non contiene impostazioni valide per XMB Flow."
+
+#: package/contents/ui/config.qml:732
+msgid "Nebula detail:"
+msgstr "Dettaglio nebulose:"
+
+#: package/contents/ui/config.qml:648
+msgid "Low"
+msgstr "Basso"
+
+#: package/contents/ui/config.qml:649
+msgid "Medium"
+msgstr "Medio"
+
+#: package/contents/ui/config.qml:650
+msgid "High"
+msgstr "Alto"
+
+#: package/contents/ui/config.qml:794
+msgid "Primary gas color:"
+msgstr "Colore principale del gas:"
+
+#: package/contents/ui/config.qml:801
+msgid "Secondary gas color:"
+msgstr "Colore secondario del gas:"
+
+#: package/contents/ui/config.qml:808
+msgid "Lightning color:"
+msgstr "Colore dei fulmini:"
+
+#: package/contents/ui/config.qml:409
+msgid "Particle size:"
+msgstr "Grandezza particelle:"
+
+#: package/contents/ui/config.qml:418
+msgid "Mix particle sizes randomly"
+msgstr "Mescola le grandezze a caso"
+
+#: package/contents/ui/config.qml:429
+msgid "Second particle size:"
+msgstr "Seconda grandezza:"
+
+#: package/contents/ui/config.qml:449
+msgid "Third particle size:"
+msgstr "Terza grandezza:"
+
+#: package/contents/ui/config.qml:439
+msgid "Use a third particle size"
+msgstr "Usa una terza grandezza"
+
+#: package/contents/ui/config.qml:746
+msgid "Fog intensity:"
+msgstr "Intensità della nebbia:"
+
+#: package/contents/ui/config.qml:758
+msgid "Fog spread:"
+msgstr "Estensione della nebbia:"
+
+#: package/contents/ui/config.qml:413
+msgid "Main flow"
+msgstr "Flusso principale"
+
+#: package/contents/ui/config.qml:418
+msgid "Particle flow"
+msgstr "Flusso di particelle"
+
+#: package/contents/ui/config.qml:423
+msgid "3D nebula flow"
+msgstr "Flusso nebuloso 3D"
+
+#: package/contents/ui/config.qml:770
+msgid "Nebula depth:"
+msgstr "Profondità della nebulosa:"
+
+#: package/contents/ui/config.qml:782
+msgid "Nebula vertical position:"
+msgstr "Posizione verticale della nebulosa:"
+
+#: package/contents/ui/config.qml:772
+msgid "Edit nebula stream:"
+msgstr "Modifica flusso nebuloso:"
+
+#: package/contents/ui/config.qml:848
+msgid "Nebula speed:"
+msgstr "Velocità del flusso nebuloso:"
+
+#: package/contents/ui/config.qml:782
+msgid "Upper nebula streams:"
+msgstr "Flussi nebulosi superiori:"
+
+#: package/contents/ui/config.qml:789
+msgid "Center nebula streams:"
+msgstr "Flussi nebulosi centrali:"
+
+#: package/contents/ui/config.qml:796
+msgid "Lower nebula streams:"
+msgstr "Flussi nebulosi inferiori:"
+
+#: package/contents/ui/config.qml:281
+msgid "Upper %1"
+msgstr "Superiore %1"
+
+#: package/contents/ui/config.qml:283
+msgid "Center %1"
+msgstr "Centrale %1"
+
+#: package/contents/ui/config.qml:285
+msgid "Lower %1"
+msgstr "Inferiore %1"
+
+#: package/contents/ui/config.qml:803
+msgid "Nebula group separation:"
+msgstr "Distanza tra i gruppi nebulosi:"
+
+#: package/contents/ui/config.qml:815
+msgid "Spacing within nebula groups:"
+msgstr "Distanza tra i flussi di un gruppo:"

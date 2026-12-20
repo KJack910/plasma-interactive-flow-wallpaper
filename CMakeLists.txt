@@ -17,6 +17,8 @@ add_library(xmbnativeplugin SHARED
     src/xmbrendereritem.cpp
     src/xmbrendereritem.h
     src/particlemotion.cpp
+    src/settingsfile.cpp
+    src/settingsfile.h
     src/systemusageitem.cpp
     src/systemusageitem.h
     src/outputvisibilitycontroller.cpp

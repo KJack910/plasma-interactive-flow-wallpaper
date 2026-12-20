@@ -40,8 +40,32 @@ class XmbRendererItem : public QQuickFramebufferObject
     Q_PROPERTY(bool mouseWheelEnabled READ mouseWheelEnabled WRITE setMouseWheelEnabled NOTIFY mouseWheelEnabledChanged)
     Q_PROPERTY(int interactionDirection READ interactionDirection WRITE setInteractionDirection NOTIFY interactionDirectionChanged)
     Q_PROPERTY(int renderStyle READ renderStyle WRITE setRenderStyle NOTIFY renderStyleChanged)
+    Q_PROPERTY(bool hashFlows READ hashFlows WRITE setHashFlows NOTIFY hashFlowsChanged)
+    Q_PROPERTY(bool nebulaFlowEnabled READ nebulaFlowEnabled WRITE setNebulaFlowEnabled NOTIFY nebulaFlowEnabledChanged)
+    Q_PROPERTY(int nebulaUpperFlowCount READ nebulaUpperFlowCount WRITE setNebulaUpperFlowCount NOTIFY nebulaStreamsChanged)
+    Q_PROPERTY(int nebulaCenterFlowCount READ nebulaCenterFlowCount WRITE setNebulaCenterFlowCount NOTIFY nebulaStreamsChanged)
+    Q_PROPERTY(int nebulaLowerFlowCount READ nebulaLowerFlowCount WRITE setNebulaLowerFlowCount NOTIFY nebulaStreamsChanged)
+    Q_PROPERTY(qreal nebulaGroupOffset READ nebulaGroupOffset WRITE setNebulaGroupOffset NOTIFY nebulaStreamsChanged)
+    Q_PROPERTY(qreal nebulaFlowSpacing READ nebulaFlowSpacing WRITE setNebulaFlowSpacing NOTIFY nebulaStreamsChanged)
+    Q_PROPERTY(QString nebulaExtraStreams READ nebulaExtraStreams WRITE setNebulaExtraStreams NOTIFY nebulaStreamsChanged)
+    Q_PROPERTY(qreal nebulaSpeed READ nebulaSpeed WRITE setNebulaSpeed NOTIFY nebulaStreamsChanged)
+    Q_PROPERTY(bool mainFlowEnabled READ mainFlowEnabled WRITE setMainFlowEnabled NOTIFY mainFlowEnabledChanged)
+    Q_PROPERTY(bool particlesEnabled READ particlesEnabled WRITE setParticlesEnabled NOTIFY particlesEnabledChanged)
+    Q_PROPERTY(qreal nebulaDepth READ nebulaDepth WRITE setNebulaDepth NOTIFY nebulaDepthChanged)
+    Q_PROPERTY(qreal nebulaOffset READ nebulaOffset WRITE setNebulaOffset NOTIFY nebulaOffsetChanged)
+    Q_PROPERTY(int nebulaDetail READ nebulaDetail WRITE setNebulaDetail NOTIFY nebulaDetailChanged)
+    Q_PROPERTY(QString nebulaPrimaryColor READ nebulaPrimaryColor WRITE setNebulaPrimaryColor NOTIFY nebulaPrimaryColorChanged)
+    Q_PROPERTY(QString nebulaSecondaryColor READ nebulaSecondaryColor WRITE setNebulaSecondaryColor NOTIFY nebulaSecondaryColorChanged)
+    Q_PROPERTY(QString nebulaLightningColor READ nebulaLightningColor WRITE setNebulaLightningColor NOTIFY nebulaLightningColorChanged)
     Q_PROPERTY(int splineBackend READ splineBackend WRITE setSplineBackend NOTIFY splineBackendChanged)
     Q_PROPERTY(int particleStyle READ particleStyle WRITE setParticleStyle NOTIFY particleStyleChanged)
+    Q_PROPERTY(qreal particleSize READ particleSize WRITE setParticleSize NOTIFY particleSizeChanged)
+    Q_PROPERTY(bool particleMixedSizes READ particleMixedSizes WRITE setParticleMixedSizes NOTIFY particleMixedSizesChanged)
+    Q_PROPERTY(int particleSizeCount READ particleSizeCount WRITE setParticleSizeCount NOTIFY particleSizeCountChanged)
+    Q_PROPERTY(qreal particleSecondSize READ particleSecondSize WRITE setParticleSecondSize NOTIFY particleSecondSizeChanged)
+    Q_PROPERTY(qreal particleThirdSize READ particleThirdSize WRITE setParticleThirdSize NOTIFY particleThirdSizeChanged)
+    Q_PROPERTY(qreal nebulaIntensity READ nebulaIntensity WRITE setNebulaIntensity NOTIFY nebulaIntensityChanged)
+    Q_PROPERTY(qreal nebulaSpread READ nebulaSpread WRITE setNebulaSpread NOTIFY nebulaSpreadChanged)
     Q_PROPERTY(int particleSimulation READ particleSimulation WRITE setParticleSimulation NOTIFY particleSimulationChanged)
     Q_PROPERTY(qreal trailIntensity READ trailIntensity WRITE setTrailIntensity NOTIFY trailIntensityChanged)
     Q_PROPERTY(qreal trailDensity READ trailDensity WRITE setTrailDensity NOTIFY trailDensityChanged)
@@ -94,8 +118,32 @@ public:
     bool mouseWheelEnabled() const { return m_mouseWheelEnabled; }
     int interactionDirection() const { return m_interactionDirection; }
     int renderStyle() const { return m_renderStyle; }
+    bool hashFlows() const { return m_hashFlows; }
+    bool nebulaFlowEnabled() const { return m_nebulaFlowEnabled; }
+    int nebulaUpperFlowCount() const { return m_nebulaUpperFlowCount; }
+    int nebulaCenterFlowCount() const { return m_nebulaCenterFlowCount; }
+    int nebulaLowerFlowCount() const { return m_nebulaLowerFlowCount; }
+    qreal nebulaGroupOffset() const { return m_nebulaGroupOffset; }
+    qreal nebulaFlowSpacing() const { return m_nebulaFlowSpacing; }
+    QString nebulaExtraStreams() const { return m_nebulaExtraStreams; }
+    qreal nebulaSpeed() const { return m_nebulaSpeed; }
+    bool mainFlowEnabled() const { return m_mainFlowEnabled; }
+    bool particlesEnabled() const { return m_particlesEnabled; }
+    qreal nebulaDepth() const { return m_nebulaDepth; }
+    qreal nebulaOffset() const { return m_nebulaOffset; }
+    int nebulaDetail() const { return m_nebulaDetail; }
+    QString nebulaPrimaryColor() const { return m_nebulaPrimaryColor; }
+    QString nebulaSecondaryColor() const { return m_nebulaSecondaryColor; }
+    QString nebulaLightningColor() const { return m_nebulaLightningColor; }
     int splineBackend() const { return m_splineBackend; }
     int particleStyle() const { return m_particleStyle; }
+    qreal particleSize() const { return m_particleSize; }
+    bool particleMixedSizes() const { return m_particleMixedSizes; }
+    int particleSizeCount() const { return m_particleSizeCount; }
+    qreal particleSecondSize() const { return m_particleSecondSize; }
+    qreal particleThirdSize() const { return m_particleThirdSize; }
+    qreal nebulaIntensity() const { return m_nebulaIntensity; }
+    qreal nebulaSpread() const { return m_nebulaSpread; }
     int particleSimulation() const { return m_particleSimulation; }
     qreal trailIntensity() const { return m_trailIntensity; }
     qreal trailDensity() const { return m_trailDensity; }
@@ -141,8 +189,32 @@ public:
     void setMouseWheelEnabled(bool value);
     void setInteractionDirection(int value);
     void setRenderStyle(int value);
+    void setHashFlows(bool enabled);
+    void setNebulaFlowEnabled(bool value);
+    void setNebulaUpperFlowCount(int value);
+    void setNebulaCenterFlowCount(int value);
+    void setNebulaLowerFlowCount(int value);
+    void setNebulaGroupOffset(qreal value);
+    void setNebulaFlowSpacing(qreal value);
+    void setNebulaExtraStreams(const QString &value);
+    void setNebulaSpeed(qreal value);
+    void setMainFlowEnabled(bool value);
+    void setParticlesEnabled(bool value);
+    void setNebulaDepth(qreal value);
+    void setNebulaOffset(qreal value);
+    void setNebulaDetail(int value);
+    void setNebulaPrimaryColor(const QString &value);
+    void setNebulaSecondaryColor(const QString &value);
+    void setNebulaLightningColor(const QString &value);
     void setSplineBackend(int value);
     void setParticleStyle(int value);
+    void setParticleSize(qreal value);
+    void setParticleMixedSizes(bool value);
+    void setParticleSizeCount(int value);
+    void setParticleSecondSize(qreal value);
+    void setParticleThirdSize(qreal value);
+    void setNebulaIntensity(qreal value);
+    void setNebulaSpread(qreal value);
     void setParticleSimulation(int value);
     void setTrailIntensity(qreal value);
     void setTrailDensity(qreal value);
@@ -195,8 +267,26 @@ signals:
     void mouseWheelEnabledChanged();
     void interactionDirectionChanged();
     void renderStyleChanged();
+    void hashFlowsChanged();
+    void nebulaFlowEnabledChanged();
+    void nebulaStreamsChanged();
+    void mainFlowEnabledChanged();
+    void particlesEnabledChanged();
+    void nebulaDepthChanged();
+    void nebulaOffsetChanged();
+    void nebulaDetailChanged();
+    void nebulaPrimaryColorChanged();
+    void nebulaSecondaryColorChanged();
+    void nebulaLightningColorChanged();
     void splineBackendChanged();
     void particleStyleChanged();
+    void particleSizeChanged();
+    void particleMixedSizesChanged();
+    void particleSizeCountChanged();
+    void particleSecondSizeChanged();
+    void particleThirdSizeChanged();
+    void nebulaIntensityChanged();
+    void nebulaSpreadChanged();
     void particleSimulationChanged();
     void trailIntensityChanged();
     void trailDensityChanged();
@@ -261,8 +351,32 @@ private:
     bool m_mouseWheelEnabled = true;
     int m_interactionDirection = 0;
     int m_renderStyle = 0;
+    bool m_hashFlows = false;
+    bool m_nebulaFlowEnabled = false;
+    int m_nebulaUpperFlowCount = 1;
+    int m_nebulaCenterFlowCount = 1;
+    int m_nebulaLowerFlowCount = 1;
+    qreal m_nebulaGroupOffset = 0.28;
+    qreal m_nebulaFlowSpacing = 0.13;
+    QString m_nebulaExtraStreams;
+    qreal m_nebulaSpeed = 1.0;
+    bool m_mainFlowEnabled = true;
+    bool m_particlesEnabled = true;
+    qreal m_nebulaDepth = 1.0;
+    qreal m_nebulaOffset = 0.0;
+    int m_nebulaDetail = 1;
+    QString m_nebulaPrimaryColor = QStringLiteral("#AD52FF");
+    QString m_nebulaSecondaryColor = QStringLiteral("#FF694D");
+    QString m_nebulaLightningColor = QStringLiteral("#D1E6FF");
     int m_splineBackend = 1;
     int m_particleStyle = 0;
+    qreal m_particleSize = 0.0;
+    bool m_particleMixedSizes = false;
+    int m_particleSizeCount = 2;
+    qreal m_particleSecondSize = 4.5;
+    qreal m_particleThirdSize = 7.0;
+    qreal m_nebulaIntensity = 0.38;
+    qreal m_nebulaSpread = 0.85;
     int m_particleSimulation = 0;
     qreal m_trailIntensity = 1.0;
     qreal m_trailDensity = 1.0;

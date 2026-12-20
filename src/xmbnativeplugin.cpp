@@ -1,5 +1,6 @@
 #include "xmbnativeplugin.h"
 #include "xmbrendereritem.h"
+#include "settingsfile.h"
 #include "systemusageitem.h"
 #include "outputvisibilitycontroller.h"
 
@@ -69,4 +70,5 @@ void XmbNativePlugin::registerTypes(const char *uri)
     registerFullscreenBridge();
     qmlRegisterType<XmbRendererItem>(uri, 1, 0, "XmbRenderer");
     qmlRegisterType<SystemUsageItem>(uri, 1, 0, "SystemUsage");
+    qmlRegisterType<SettingsFile>(uri, 1, 0, "SettingsFile");
 }

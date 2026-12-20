@@ -1,3 +1,4 @@
+import QtCore
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Dialogs
@@ -121,6 +122,57 @@ Item {
         return true;
     }
 
+    function nebulaValue(name) {
+        const key = nebulaKeys[name];
+        const slot = selectedNebulaStream;
+        return slot !== 3 && key
+            ? extraNebulaStreams[slot < 3 ? slot : slot - 1][key]
+            : root["cfg_" + name];
+    }
+
+    function setNebulaValue(name, value) {
+        const key = nebulaKeys[name];
+        const slot = selectedNebulaStream;
+        if (slot !== 3 && key) {
+            const profiles = extraNebulaStreams.map(profile => Object.assign({}, profile));
+            profiles[slot < 3 ? slot : slot - 1][key] = value;
+            root.cfg_nebulaExtraStreams = JSON.stringify(profiles);
+        } else {
+            root["cfg_" + name] = value;
+        }
+        root.configurationChanged();
+    }
+
+    function setNebulaColor(name, value) {
+        const color = root.normalizeHexColor(value);
+        if (color)
+            root.setNebulaValue(name, color);
+    }
+
+    function activateParticleSizes() {
+        if (root.cfg_particleSize > 0)
+            return;
+        root.cfg_particleMixedSizes = root.effectiveParticleMix;
+        root.cfg_particleSize = root.effectiveParticleSize;
+    }
+
+    component ParticleSizeSlider: RowLayout {
+        id: sizeControl
+        required property string settingLabel
+        required property real diameter
+        signal diameterEdited(real diameter)
+
+        Kirigami.FormData.label: settingLabel
+        Slider {
+            id: sizeSlider
+            Layout.preferredWidth: 260
+            from: 1.0; to: 12.0; stepSize: 0.1
+            value: sizeControl.diameter
+            onMoved: sizeControl.diameterEdited(value)
+        }
+        Label { text: sizeSlider.value.toFixed(1) + " px" }
+    }
+
     component ColorHexEditor: RowLayout {
         id: editor
         required property string settingLabel
@@ -207,7 +259,57 @@ Item {
     property int cfg_interactionDirection: wallpaperConfiguration ? (wallpaperConfiguration.interactionDirection ?? 0) : 0
     property int cfg_splineBackend: wallpaperConfiguration ? (wallpaperConfiguration.splineBackend ?? 1) : 1
     property int cfg_renderStyle: wallpaperConfiguration ? (wallpaperConfiguration.renderStyle ?? 0) : 0
+    property bool cfg_hashFlows: wallpaperConfiguration ? (wallpaperConfiguration.hashFlows ?? false) : false
+    property bool cfg_mainFlowEnabled: wallpaperConfiguration ? (wallpaperConfiguration.mainFlowEnabled ?? true) : true
+    property bool cfg_particlesEnabled: wallpaperConfiguration ? (wallpaperConfiguration.particlesEnabled ?? true) : true
+    property bool cfg_nebulaParticleFog: wallpaperConfiguration ? (wallpaperConfiguration.nebulaParticleFog ?? false) : false
+    property int cfg_nebulaDetail: wallpaperConfiguration ? (wallpaperConfiguration.nebulaDetail ?? 1) : 1
+    property int cfg_nebulaStreamCount: wallpaperConfiguration ? (wallpaperConfiguration.nebulaStreamCount ?? 0) : 0
+    property int cfg_nebulaUpperFlowCount: wallpaperConfiguration ? (wallpaperConfiguration.nebulaUpperFlowCount ?? 1) : 1
+    property int cfg_nebulaCenterFlowCount: wallpaperConfiguration ? (wallpaperConfiguration.nebulaCenterFlowCount ?? -1) : -1
+    property int cfg_nebulaLowerFlowCount: wallpaperConfiguration ? (wallpaperConfiguration.nebulaLowerFlowCount ?? 1) : 1
+    property double cfg_nebulaGroupOffset: wallpaperConfiguration ? (wallpaperConfiguration.nebulaGroupOffset ?? 0.28) : 0.28
+    property double cfg_nebulaFlowSpacing: wallpaperConfiguration ? (wallpaperConfiguration.nebulaFlowSpacing ?? 0.13) : 0.13
+    property string cfg_nebulaExtraStreams: wallpaperConfiguration ? String(wallpaperConfiguration.nebulaExtraStreams ?? "") : ""
+    property double cfg_nebulaSpeed: wallpaperConfiguration ? (wallpaperConfiguration.nebulaSpeed ?? 1.0) : 1.0
+    property int nebulaStreamSlot: 3
+    readonly property int effectiveNebulaCenterCount: cfg_nebulaCenterFlowCount < 0
+        ? (cfg_nebulaStreamCount || 1) : cfg_nebulaCenterFlowCount
+    readonly property var activeNebulaStreams: {
+        const streams = [];
+        for (let i = 0; i < cfg_nebulaUpperFlowCount; ++i)
+            streams.push({slot: i, label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Upper %1", i + 1)});
+        for (let i = 0; i < effectiveNebulaCenterCount; ++i)
+            streams.push({slot: 3 + i, label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Center %1", i + 1)});
+        for (let i = 0; i < cfg_nebulaLowerFlowCount; ++i)
+            streams.push({slot: 6 + i, label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Lower %1", i + 1)});
+        return streams;
+    }
+    readonly property int selectedNebulaIndex: activeNebulaStreams.length
+        ? Math.max(0, activeNebulaStreams.findIndex(stream => stream.slot === nebulaStreamSlot)) : -1
+    readonly property int selectedNebulaStream: selectedNebulaIndex >= 0
+        ? activeNebulaStreams[selectedNebulaIndex].slot : 3
+    readonly property var extraNebulaStreams: settingsFile.nebulaProfiles(cfg_nebulaExtraStreams)
+    readonly property var nebulaKeys: ({
+        nebulaIntensity: "intensity", nebulaSpread: "spread", nebulaDepth: "depth",
+        nebulaOffset: "offset", nebulaSpeed: "speed",
+        nebulaPrimaryColor: "primary", nebulaSecondaryColor: "secondary"
+    })
+    property double cfg_nebulaIntensity: wallpaperConfiguration ? (wallpaperConfiguration.nebulaIntensity ?? 0.38) : 0.38
+    property double cfg_nebulaSpread: wallpaperConfiguration ? (wallpaperConfiguration.nebulaSpread ?? 0.85) : 0.85
+    property double cfg_nebulaDepth: wallpaperConfiguration ? (wallpaperConfiguration.nebulaDepth ?? 1.0) : 1.0
+    property double cfg_nebulaOffset: wallpaperConfiguration ? (wallpaperConfiguration.nebulaOffset ?? 0.0) : 0.0
+    property string cfg_nebulaPrimaryColor: wallpaperConfiguration ? String(wallpaperConfiguration.nebulaPrimaryColor ?? "#AD52FF") : "#AD52FF"
+    property string cfg_nebulaSecondaryColor: wallpaperConfiguration ? String(wallpaperConfiguration.nebulaSecondaryColor ?? "#FF694D") : "#FF694D"
+    property string cfg_nebulaLightningColor: wallpaperConfiguration ? String(wallpaperConfiguration.nebulaLightningColor ?? "#D1E6FF") : "#D1E6FF"
     property int cfg_particleStyle: wallpaperConfiguration ? (wallpaperConfiguration.particleStyle ?? 0) : 0
+    property double cfg_particleSize: wallpaperConfiguration ? (wallpaperConfiguration.particleSize ?? 0.0) : 0.0
+    property bool cfg_particleMixedSizes: wallpaperConfiguration ? (wallpaperConfiguration.particleMixedSizes ?? false) : false
+    property int cfg_particleSizeCount: wallpaperConfiguration ? (wallpaperConfiguration.particleSizeCount ?? 2) : 2
+    property double cfg_particleSecondSize: wallpaperConfiguration ? (wallpaperConfiguration.particleSecondSize ?? 4.5) : 4.5
+    property double cfg_particleThirdSize: wallpaperConfiguration ? (wallpaperConfiguration.particleThirdSize ?? 7.0) : 7.0
+    readonly property real effectiveParticleSize: cfg_particleSize > 0 ? cfg_particleSize : (cfg_particleStyle === 1 ? 6.6 : 2.6)
+    readonly property bool effectiveParticleMix: cfg_particleSize > 0 ? cfg_particleMixedSizes : cfg_particleStyle === 2
     property int cfg_particleSimulation: wallpaperConfiguration ? (wallpaperConfiguration.particleSimulation ?? 0) : 0
     property double cfg_trailIntensity: wallpaperConfiguration ? (wallpaperConfiguration.trailIntensity ?? 1.0) : 1.0
     property double cfg_trailDensity: wallpaperConfiguration ? (wallpaperConfiguration.trailDensity ?? 1.0) : 1.0
@@ -230,6 +332,48 @@ Item {
     property string cfg_flowLowerColor: wallpaperConfiguration ? String(wallpaperConfiguration.flowLowerColor ?? "#FFFFFF") : "#FFFFFF"
     property bool cfg_pauseWhenHidden: wallpaperConfiguration ? (wallpaperConfiguration.pauseWhenHidden ?? true) : true
     property bool cfg_renderingPaused: wallpaperConfiguration ? (wallpaperConfiguration.renderingPaused ?? false) : false
+
+    Native.SettingsFile { id: settingsFile }
+
+    FileDialog {
+        id: exportDialog
+        parentWindow: root.Window.window
+        title: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Export wallpaper settings")
+        fileMode: FileDialog.SaveFile
+        currentFolder: StandardPaths.writableLocation(StandardPaths.DocumentsLocation)
+        nameFilters: [i18nd("plasma_wallpaper_org.xmbflow.interactive", "JSON files (*.json)")]
+        defaultSuffix: "json"
+        onAccepted: {
+            const error = settingsFile.save(selectedFile, root);
+            profileStatus.text = error
+                ? i18nd("plasma_wallpaper_org.xmbflow.interactive", "Could not export settings. %1", error)
+                : i18nd("plasma_wallpaper_org.xmbflow.interactive", "Settings exported.");
+        }
+    }
+
+    FileDialog {
+        id: importDialog
+        parentWindow: root.Window.window
+        title: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Import wallpaper settings")
+        fileMode: FileDialog.OpenFile
+        currentFolder: StandardPaths.writableLocation(StandardPaths.DocumentsLocation)
+        nameFilters: [i18nd("plasma_wallpaper_org.xmbflow.interactive", "JSON files (*.json)")]
+        onAccepted: root.importSettings(selectedFile)
+    }
+
+    function importSettings(source) {
+        const result = settingsFile.load(source, root);
+        if (result.status === Native.SettingsFile.Imported) {
+            for (const name of Object.keys(result.settings))
+                root[name] = result.settings[name];
+            root.configurationChanged();
+            profileStatus.text = i18nd("plasma_wallpaper_org.xmbflow.interactive", "Settings imported. Click Apply to save them.");
+        } else if (result.status === Native.SettingsFile.FileUnreadable) {
+            profileStatus.text = i18nd("plasma_wallpaper_org.xmbflow.interactive", "Could not read the settings file.");
+        } else {
+            profileStatus.text = i18nd("plasma_wallpaper_org.xmbflow.interactive", "This file does not contain valid XMB Flow settings.");
+        }
+    }
 
     Native.SystemUsage {
         id: usage
@@ -293,11 +437,90 @@ Item {
         Kirigami.FormLayout {
             Layout.fillWidth: true
 
-            ComboBox {
-                Kirigami.FormData.label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Particle profile:")
-                model: [i18nd("plasma_wallpaper_org.xmbflow.interactive", "Small"), i18nd("plasma_wallpaper_org.xmbflow.interactive", "Large"), i18nd("plasma_wallpaper_org.xmbflow.interactive", "Mixed")]
-                currentIndex: root.cfg_particleStyle
-                onActivated: { root.cfg_particleStyle = index; root.configurationChanged() }
+            RowLayout {
+                Button {
+                    text: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Import settings…")
+                    onClicked: {
+                        profileStatus.text = "";
+                        importDialog.open();
+                    }
+                }
+                Button {
+                    text: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Export settings…")
+                    onClicked: {
+                        profileStatus.text = "";
+                        exportDialog.open();
+                    }
+                }
+            }
+            Label {
+                id: profileStatus
+                visible: text.length > 0
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+            }
+            CheckBox {
+                text: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Main flow")
+                checked: root.cfg_mainFlowEnabled
+                onToggled: { root.cfg_mainFlowEnabled = checked; root.configurationChanged() }
+            }
+            CheckBox {
+                text: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Particle flow")
+                checked: root.cfg_particlesEnabled
+                onToggled: { root.cfg_particlesEnabled = checked; root.configurationChanged() }
+            }
+            CheckBox {
+                text: i18nd("plasma_wallpaper_org.xmbflow.interactive", "3D nebula flow")
+                checked: root.cfg_nebulaParticleFog
+                onToggled: { root.cfg_nebulaParticleFog = checked; root.configurationChanged() }
+            }
+            ParticleSizeSlider {
+                settingLabel: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Particle size:")
+                diameter: root.effectiveParticleSize
+                onDiameterEdited: diameter => {
+                    root.activateParticleSizes();
+                    root.cfg_particleSize = diameter;
+                    root.configurationChanged();
+                }
+            }
+            CheckBox {
+                text: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Mix particle sizes randomly")
+                checked: root.effectiveParticleMix
+                onToggled: {
+                    const mixed = checked;
+                    root.activateParticleSizes();
+                    root.cfg_particleMixedSizes = mixed;
+                    root.configurationChanged();
+                }
+            }
+            ParticleSizeSlider {
+                visible: root.effectiveParticleMix
+                settingLabel: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Second particle size:")
+                diameter: root.cfg_particleSecondSize
+                onDiameterEdited: diameter => {
+                    root.activateParticleSizes();
+                    root.cfg_particleSecondSize = diameter;
+                    root.configurationChanged();
+                }
+            }
+            CheckBox {
+                visible: root.effectiveParticleMix
+                text: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Use a third particle size")
+                checked: root.cfg_particleSizeCount === 3
+                onToggled: {
+                    root.activateParticleSizes();
+                    root.cfg_particleSizeCount = checked ? 3 : 2;
+                    root.configurationChanged();
+                }
+            }
+            ParticleSizeSlider {
+                visible: root.effectiveParticleMix && root.cfg_particleSizeCount === 3
+                settingLabel: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Third particle size:")
+                diameter: root.cfg_particleThirdSize
+                onDiameterEdited: diameter => {
+                    root.cfg_particleThirdSize = diameter;
+                    root.configurationChanged();
+                }
             }
             ComboBox {
                 Kirigami.FormData.label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Particle simulation:")
@@ -526,13 +749,181 @@ Item {
             }
 
             ComboBox {
-                Kirigami.FormData.label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Mesh quality:")
-                model: [i18nd("plasma_wallpaper_org.xmbflow.interactive", "Soft (96)"), i18nd("plasma_wallpaper_org.xmbflow.interactive", "Crisp (140)"), i18nd("plasma_wallpaper_org.xmbflow.interactive", "Velvet (180)"), i18nd("plasma_wallpaper_org.xmbflow.interactive", "PS3 nostalgia (220)"), i18nd("plasma_wallpaper_org.xmbflow.interactive", "Creamy (320)"), i18nd("plasma_wallpaper_org.xmbflow.interactive", "Definitely too much (440 × 320)"), i18nd("plasma_wallpaper_org.xmbflow.interactive", "The GPU is crying (560 × 384)"), i18nd("plasma_wallpaper_org.xmbflow.interactive", "Cosmically irresponsible (720 × 480)")]
-                currentIndex: root.cfg_quality
+                Kirigami.FormData.label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Flow type:")
+                model: [
+                    i18nd("plasma_wallpaper_org.xmbflow.interactive", "Soft (96)"),
+                    i18nd("plasma_wallpaper_org.xmbflow.interactive", "Crisp (140)"),
+                    i18nd("plasma_wallpaper_org.xmbflow.interactive", "Velvet (180)"),
+                    i18nd("plasma_wallpaper_org.xmbflow.interactive", "PS3 nostalgia (220)"),
+                    i18nd("plasma_wallpaper_org.xmbflow.interactive", "Creamy (320)"),
+                    i18nd("plasma_wallpaper_org.xmbflow.interactive", "Definitely too much (440 × 320)"),
+                    i18nd("plasma_wallpaper_org.xmbflow.interactive", "The GPU is crying (560 × 384)"),
+                    i18nd("plasma_wallpaper_org.xmbflow.interactive", "Cosmically irresponsible (720 × 480)"),
+                    i18nd("plasma_wallpaper_org.xmbflow.interactive", "Hash flows")
+                ]
+                currentIndex: root.cfg_hashFlows ? count - 1 : root.cfg_quality
                 onActivated: index => {
-                    root.cfg_quality = index
-                    root.configurationChanged()
+                    root.cfg_hashFlows = index === count - 1;
+                    if (!root.cfg_hashFlows)
+                        root.cfg_quality = index;
+                    root.configurationChanged();
                 }
+            }
+            Label {
+                visible: root.cfg_hashFlows
+                Layout.fillWidth: true
+                text: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Hexadecimal values form the waves. Zoom in to read them.")
+                wrapMode: Text.WordWrap
+                color: Kirigami.Theme.disabledTextColor
+            }
+
+            SpinBox {
+                visible: root.cfg_nebulaParticleFog
+                Kirigami.FormData.label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Upper nebula streams:")
+                from: 0; to: 3
+                value: root.cfg_nebulaUpperFlowCount
+                onValueModified: { root.cfg_nebulaUpperFlowCount = value; root.configurationChanged(); }
+            }
+            SpinBox {
+                visible: root.cfg_nebulaParticleFog
+                Kirigami.FormData.label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Center nebula streams:")
+                from: 0; to: 3
+                value: root.effectiveNebulaCenterCount
+                onValueModified: { root.cfg_nebulaCenterFlowCount = value; root.configurationChanged(); }
+            }
+            SpinBox {
+                visible: root.cfg_nebulaParticleFog
+                Kirigami.FormData.label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Lower nebula streams:")
+                from: 0; to: 3
+                value: root.cfg_nebulaLowerFlowCount
+                onValueModified: { root.cfg_nebulaLowerFlowCount = value; root.configurationChanged(); }
+            }
+            RowLayout {
+                visible: root.cfg_nebulaParticleFog
+                Kirigami.FormData.label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Nebula group separation:")
+                Slider {
+                    id: nebulaGroupOffsetSlider
+                    Layout.preferredWidth: 260
+                    from: 0.12; to: 0.55; stepSize: 0.01
+                    value: root.cfg_nebulaGroupOffset
+                    onMoved: { root.cfg_nebulaGroupOffset = value; root.configurationChanged(); }
+                }
+                Label { text: Math.round(nebulaGroupOffsetSlider.value * 100) + "%" }
+            }
+            RowLayout {
+                visible: root.cfg_nebulaParticleFog
+                Kirigami.FormData.label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Spacing within nebula groups:")
+                Slider {
+                    id: nebulaFlowSpacingSlider
+                    Layout.preferredWidth: 260
+                    from: 0.05; to: 0.28; stepSize: 0.01
+                    value: root.cfg_nebulaFlowSpacing
+                    onMoved: { root.cfg_nebulaFlowSpacing = value; root.configurationChanged(); }
+                }
+                Label { text: Math.round(nebulaFlowSpacingSlider.value * 100) + "%" }
+            }
+            ComboBox {
+                visible: root.cfg_nebulaParticleFog && root.activeNebulaStreams.length > 0
+                Kirigami.FormData.label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Edit nebula stream:")
+                model: root.activeNebulaStreams
+                textRole: "label"
+                currentIndex: root.selectedNebulaIndex
+                onActivated: index => { root.nebulaStreamSlot = root.activeNebulaStreams[index].slot; }
+            }
+            ComboBox {
+                visible: root.cfg_nebulaParticleFog
+                Kirigami.FormData.label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Nebula detail:")
+                model: [
+                    i18nd("plasma_wallpaper_org.xmbflow.interactive", "Low"),
+                    i18nd("plasma_wallpaper_org.xmbflow.interactive", "Medium"),
+                    i18nd("plasma_wallpaper_org.xmbflow.interactive", "High")
+                ]
+                currentIndex: root.cfg_nebulaDetail
+                onActivated: index => {
+                    root.cfg_nebulaDetail = index;
+                    root.configurationChanged();
+                }
+            }
+            RowLayout {
+                visible: root.cfg_nebulaParticleFog && root.selectedNebulaIndex >= 0
+                Kirigami.FormData.label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Fog intensity:")
+                Slider {
+                    id: fogIntensitySlider
+                    Layout.preferredWidth: 260
+                    from: 0.0; to: 1.0; stepSize: 0.01
+                    value: root.nebulaValue("nebulaIntensity")
+                    onMoved: root.setNebulaValue("nebulaIntensity", value)
+                }
+                Label { text: Math.round(fogIntensitySlider.value * 100) + "%" }
+            }
+            RowLayout {
+                visible: root.cfg_nebulaParticleFog && root.selectedNebulaIndex >= 0
+                Kirigami.FormData.label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Fog spread:")
+                Slider {
+                    id: fogSpreadSlider
+                    Layout.preferredWidth: 260
+                    from: 0.55; to: 1.45; stepSize: 0.05
+                    value: root.nebulaValue("nebulaSpread")
+                    onMoved: root.setNebulaValue("nebulaSpread", value)
+                }
+                Label { text: fogSpreadSlider.value.toFixed(2) + "×" }
+            }
+            RowLayout {
+                visible: root.cfg_nebulaParticleFog && root.selectedNebulaIndex >= 0
+                Kirigami.FormData.label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Nebula depth:")
+                Slider {
+                    id: nebulaDepthSlider
+                    Layout.preferredWidth: 260
+                    from: 0.35; to: 1.40; stepSize: 0.05
+                    value: root.nebulaValue("nebulaDepth")
+                    onMoved: root.setNebulaValue("nebulaDepth", value)
+                }
+                Label { text: nebulaDepthSlider.value.toFixed(2) + "×" }
+            }
+            RowLayout {
+                visible: root.cfg_nebulaParticleFog && root.selectedNebulaIndex >= 0
+                Kirigami.FormData.label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Nebula vertical position:")
+                Slider {
+                    id: nebulaOffsetSlider
+                    Layout.preferredWidth: 260
+                    from: -0.40; to: 0.40; stepSize: 0.01
+                    value: root.nebulaValue("nebulaOffset")
+                    onMoved: root.setNebulaValue("nebulaOffset", value)
+                }
+                Label { text: Math.round(nebulaOffsetSlider.value * 100) + "%" }
+            }
+            RowLayout {
+                visible: root.cfg_nebulaParticleFog && root.selectedNebulaIndex >= 0
+                Kirigami.FormData.label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Nebula speed:")
+                Slider {
+                    id: nebulaSpeedSlider
+                    Layout.preferredWidth: 260
+                    from: 0.20; to: 2.0; stepSize: 0.05
+                    value: root.nebulaValue("nebulaSpeed")
+                    onMoved: root.setNebulaValue("nebulaSpeed", value)
+                }
+                Label { text: nebulaSpeedSlider.value.toFixed(2) + "×" }
+            }
+            ColorHexEditor {
+                visible: root.cfg_nebulaParticleFog && root.selectedNebulaIndex >= 0
+                settingLabel: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Primary gas color:")
+                settingName: "nebulaPrimaryColor"
+                hexValue: root.nebulaValue("nebulaPrimaryColor")
+                onColorEdited: (name, value) => root.setNebulaColor(name, value)
+            }
+            ColorHexEditor {
+                visible: root.cfg_nebulaParticleFog && root.selectedNebulaIndex >= 0
+                settingLabel: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Secondary gas color:")
+                settingName: "nebulaSecondaryColor"
+                hexValue: root.nebulaValue("nebulaSecondaryColor")
+                onColorEdited: (name, value) => root.setNebulaColor(name, value)
+            }
+            ColorHexEditor {
+                visible: root.cfg_nebulaParticleFog
+                settingLabel: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Lightning color:")
+                settingName: "nebulaLightningColor"
+                hexValue: root.cfg_nebulaLightningColor
+                onColorEdited: (name, value) => root.setNebulaColor(name, value)
             }
 
             SpinBox {
@@ -548,7 +939,7 @@ Item {
 
             SpinBox {
                 Kirigami.FormData.label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Particles:")
-                from: 100; to: 30000; stepSize: 100
+                from: 100; to: 60000; stepSize: 100
                 value: root.cfg_particleCount
                 editable: true
                 onValueModified: {
