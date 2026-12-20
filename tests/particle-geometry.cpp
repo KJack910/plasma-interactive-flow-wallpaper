@@ -18,6 +18,11 @@ int main()
     assert(volumetric.trailCount == 60);
     assert(volumetric.fragmentVertices.size() == 60u * slots * 4u);
 
+    const auto full = XmbParticles::build(60000, true, 2.0);
+    assert(full.spriteVertices.size() == 60000u * 4u);
+    assert(full.trailCount == 600);
+    assert(full.fragmentVertices.size() == 600u * slots * 4u);
+
     // Preserve the original deterministic seeds and emitter ordering.
     std::vector<float> expectedSprites;
     std::vector<float> expectedFragments;

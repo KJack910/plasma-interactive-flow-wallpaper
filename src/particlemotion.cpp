@@ -37,8 +37,7 @@ Motion::Motion(const Settings &settings) : m_settings(settings)
     m_fragments.resize(m_contacts.size() * fragmentSlots);
 }
 
-Motion::Sample Motion::basePose(const Particle &s, float time, const XmbRibbon::Field &guide,
-                                const XmbRibbon::Field &wake) const
+Motion::Sample Motion::basePose(const Particle &s, float time, const XmbRibbon::Field &guide) const
 {
     const float refWidth = float(m_settings.referenceSize.width());
     const float worldWidth = float(m_settings.virtualSize.width());
@@ -58,10 +57,7 @@ Motion::Sample Motion::basePose(const Particle &s, float time, const XmbRibbon::
         + std::sin(depthPhase * 0.61f + lane.phase) * (0.018f + std::abs(z) * 0.045f);
     const float column = XmbRibbon::column(0.5f + x * travelScale * 0.5f,
                                           m_settings.domainLeft, m_settings.domainRight);
-    const float wakeColumn = XmbRibbon::column(0.5f + x * particlePerspective(z) * travelScale * 0.5f,
-                                              m_settings.domainLeft, m_settings.domainRight);
-    const float carrier = XmbRibbon::sample(guide, s.lane, column)
-        + 0.22f * XmbRibbon::sample(wake, s.lane, wakeColumn);
+    const float carrier = XmbRibbon::sample(guide, s.lane, column);
     const float y = carrier + (s.c - 0.55f) * 0.30f
         + std::sin(time * 0.31f + s.a * 31.0f + s.b * 17.0f) * 0.055f
         + std::cos(depthPhase * 0.83f + lane.variant) * (0.035f + std::abs(z) * 0.075f);
@@ -138,15 +134,10 @@ void Motion::step(std::int64_t tick, const Interaction &input, float waveTime, b
     if (reset) {
         m_impacts.clear();
         m_wake.fill(0.0f);
-        m_carrierWake.fill(0.0f);
         std::fill(m_fragments.begin(), m_fragments.end(), Fragment{});
     }
     m_previousGuide = m_guide;
-    m_previousCarrierWake = m_carrierWake;
     m_previousWake = m_wake;
-    // A pulse can bend the ribbon immediately, but particles follow that bend with inertia.
-    for (std::size_t i = 0; i < m_carrierWake.size(); ++i)
-        m_carrierWake[i] = std::lerp(m_carrierWake[i], m_previousWake[i], 0.16f);
     const bool advancingWaves = !m_impacts.empty();
     XmbRibbon::Field depth;
     for (int lane = 0; lane < m_laneCount; ++lane) {
@@ -195,14 +186,14 @@ void Motion::step(std::int64_t tick, const Interaction &input, float waveTime, b
     int trail = 0;
     for (std::size_t i = 0; i < m_particles.size(); ++i) {
         auto &s = m_particles[i];
-        Sample sample = basePose(s, time, m_guide, m_carrierWake);
+        Sample sample = basePose(s, time, m_guide);
         const bool transportWrapped = sample.cycle != s.current.cycle;
         const bool finishingFlight = !reset && s.flightTicks > 0 && transportWrapped;
         const bool discontinuity = reset || (transportWrapped && !finishingFlight);
         if (discontinuity) {
             if (s.lane != s.initialLane) {
                 s.lane = s.initialLane;
-                sample = basePose(s, time, m_guide, m_carrierWake);
+                sample = basePose(s, time, m_guide);
             }
             s.offset = {};
             s.velocity = {};
@@ -252,10 +243,9 @@ void Motion::step(std::int64_t tick, const Interaction &input, float waveTime, b
                         s.flightTicks = 0;
                 } else if (receiver != s.lane || s.flightTicks >= 23) {
                     s.lane = receiver;
-                    sample = basePose(s, time, m_guide, m_carrierWake);
+                    sample = basePose(s, time, m_guide);
                     s.offset = position - sample.pose.position;
-                    const auto previousBase = basePose(s, float(m_tick) * timeScale,
-                                                       m_previousGuide, m_previousCarrierWake);
+                    const auto previousBase = basePose(s, float(m_tick) * timeScale, m_previousGuide);
                     s.velocity -= (sample.pose.position - previousBase.pose.position) / dt;
                     s.flightTicks = 0;
                     s.reattachTicks = reattachCooldown;

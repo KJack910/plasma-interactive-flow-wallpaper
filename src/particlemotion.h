@@ -109,8 +109,7 @@ private:
         float size = 0.0f;
     };
     void step(std::int64_t tick, const Interaction &interaction, float waveTime, bool reset);
-    Sample basePose(const Particle &particle, float time, const XmbRibbon::Field &guide,
-                    const XmbRibbon::Field &wake) const;
+    Sample basePose(const Particle &particle, float time, const XmbRibbon::Field &guide) const;
     int receivingLane(const Particle &particle, const QVector3D &position, float waveTime, float widthRatio) const;
     void advanceFragments(std::int64_t tick, float widthRatio);
     void emitFragment(int emitter, Contact &contact, const Particle &particle, std::int64_t tick);
@@ -119,7 +118,7 @@ private:
     std::array<XmbRibbon::Lane, XmbRibbon::maxLanes> m_lanes{};
     int m_laneCount = 0;
     XmbRibbon::Field m_guide{}, m_wake{}, m_previousWake{};
-    XmbRibbon::Field m_previousGuide{}, m_carrierWake{}, m_previousCarrierWake{};
+    XmbRibbon::Field m_previousGuide{};
     float m_previousWaveTime = 0.0f;
     XmbRibbon::Wakes m_impacts;
     std::vector<Particle> m_particles;

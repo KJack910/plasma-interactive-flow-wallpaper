@@ -469,7 +469,7 @@ void checkWorldSpaceHandoff()
     check(false, "the fixture must actually detach the particle before testing the handoff");
 }
 
-void checkFilteredWakeFeedback()
+void checkWakeAffectsOnlyRibbon()
 {
     Settings settings;
     settings.virtualSize = settings.referenceSize = {1920, 1080};
@@ -489,23 +489,21 @@ void checkFilteredWakeFeedback()
                                           settings.domainLeft, settings.domainRight);
     Motion control = pulse;
     MotionTestAccess::hit(pulse, column);
-    float earliest = 0.0f, strongest = 0.0f;
     for (int tick = 1; tick <= 8; ++tick) {
         const double time = start + tick / 60.0;
         pulse.advance(time, {}, 0.0);
         control.advance(time, {}, 0.0);
         pulse.frame(time + 1.0 / 60.0, 1.0f, view);
         control.frame(time + 1.0 / 60.0, 1.0f, comparison);
-        const float difference = view.sprites.front().pose.position.y() - comparison.sprites.front().pose.position.y();
         if (tick == 1)
-            check(XmbRibbon::sample(view.wake, 0, column) > 0.06f && std::abs(difference) < 1e-6f,
-                  "a real visible pulse must reach the attached head before feeding back");
-        if (tick == 2)
-            earliest = difference;
-        strongest = std::max(strongest, difference);
+            check(XmbRibbon::sample(view.wake, 0, column) > 0.06f, "a collision must still bend the ribbon");
+        for (std::size_t i = 0; i < view.sprites.size(); ++i)
+            check(view.sprites[i].pose.position == comparison.sprites[i].pose.position,
+                  "the ribbon wake must not move particles or their fog anchors");
+        for (std::size_t i = 0; i < view.fragments.size(); ++i)
+            check(view.fragments[i].pose.position == comparison.fragments[i].pose.position,
+                  "the ribbon wake must not move particle trails");
     }
-    check(earliest > 0.001f && earliest < 0.009f && strongest > earliest * 1.1f,
-          "the head must follow the pulse progressively, neither snapping to it nor ignoring it");
 }
 
 void checkClickReturn()
@@ -517,7 +515,7 @@ void checkClickReturn()
     settings.domainRight = 2.5f;
     settings.speed = 1.5f;
     settings.waveSpeed = 0.2f;
-    settings.count = 30000;
+    settings.count = XmbParticles::maximumCount;
     settings.stride = 100;
     settings.style = 2;
     settings.upper = settings.center = settings.lower = 3;
@@ -544,6 +542,7 @@ void checkClickReturn()
                                 .zoomOffset = {1344.0f, 324.0f}, .zoom = 0.4f, .radius = 2.5f, .strength = strength};
         advance(motion, 137.0 + tick / 60.0, input);
         motion.frame(137.0 + tick / 60.0, 2.0f, current);
+        check(current.sprites.size() == std::size_t(settings.count), "the motion frame must contain all configured particles");
         if (tick >= 70) {
             for (std::size_t i = 0; i < current.sprites.size(); ++i) {
                 const bool returning = MotionTestAccess::reattach(motion, i) > 0;
@@ -755,7 +754,7 @@ int main()
     checkParticleFrameFallbackPolicy();
     checkLaneCapture();
     checkDetachedReturn();
-    checkFilteredWakeFeedback();
+    checkWakeAffectsOnlyRibbon();
     checkWorldSpaceHandoff();
     checkClickReturn();
     checkFlightAtTransportWrap();

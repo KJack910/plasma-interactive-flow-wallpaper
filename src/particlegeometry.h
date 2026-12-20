@@ -9,6 +9,8 @@
 namespace XmbParticles
 {
 
+inline constexpr int minimumCount = 100;
+inline constexpr int maximumCount = 60000;
 // At most one fragment every seven ticks, with at most 120 ticks of life.
 inline constexpr int fragmentSlots = 18;
 inline constexpr int defaultTrailStride = 200;
@@ -37,7 +39,7 @@ inline int trailStride(double density)
 
 inline ParticleData build(int particleCount, bool volumetric, double density)
 {
-    const int count = std::clamp(particleCount, 100, 30000);
+    const int count = std::clamp(particleCount, minimumCount, maximumCount);
     const int stride = trailStride(density);
     const int trailCount = volumetric ? (count + stride - 1) / stride : 0;
 
