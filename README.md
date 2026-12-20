@@ -1,5 +1,6 @@
 # Plasma Interactive Flow Wallpaper
 
+
 <p align="center">
   <img src="assets/xmb-recapture-20260921-153457-gif-q3-1920x448.gif" alt="Plasma Interactive Flow Wallpaper animated preview" width="100%">
 </p>
