@@ -460,3 +460,33 @@ assert.match(rendererSource, /m_mouseWheelEnabled[\s\S]*?event->type\(\) == QEve
 assert.match(rendererSource, /m_mouseClickEnabled\s*&&\s*buttons\.testFlag\(Qt::LeftButton\)/,
     "the click option must control the existing left-button response");
 console.log("Configuration contract, pause binding, localization and settings controls are present");
+
+
+ // ASCII flow representation contract: preserve legacy defaults and quality.
+assert.match(configXml, /<entry name="asciiMode" type="Int">[\s\S]*?<default>0<\/default>/);
+assert.match(configXml, /<entry name="hashFlows" type="Bool">[\s\S]*?<default>false<\/default>/);
+assert.match(main, /asciiMode: Number\(root\.cfg\.asciiMode \?\? 0\)/);
+assert.match(rendererHeader, /Q_PROPERTY\(int asciiMode READ asciiMode WRITE setAsciiMode NOTIFY asciiModeChanged\)/);
+assert.match(rendererSource, /mode = std::clamp\(mode, 0, 3\)/);
+assert.match(rendererSource, /m_asciiMode = src->m_asciiMode/);
+assert.match(rendererSource, /\(m_hashFlows \|\| m_asciiMode != 0\) && !m_multiscreenDebug/);
+const asciiSelector = config.match(/onActivated: index => \{\s*root\.cfg_asciiMode =[\s\S]*?\n\s*\}/)?.[0];
+assert.ok(asciiSelector);
+const selectFlow = new Function("root", "count", "index", asciiSelector.slice(asciiSelector.indexOf("{")+1, asciiSelector.lastIndexOf("}")));
+const flowSettings = {cfg_quality: 2, cfg_hashFlows: false, cfg_asciiMode: 0, configurationChanged() {}};
+const count = 10;
+for (const [index, mode, hash, quality] of [[6,0,true,2],[7,1,false,2],[8,2,false,2],[9,3,false,2],[1,0,false,1]]) {
+    selectFlow(flowSettings, count, index);
+    assert.deepEqual([flowSettings.cfg_asciiMode, flowSettings.cfg_hashFlows, flowSettings.cfg_quality], [mode,hash,quality]);
+}
+const atlasAlphabet = rendererSource.match(/const auto alphabet = ([^;]+);/)?.[1];
+assert.ok(atlasAlphabet);
+const glyphs = [...atlasAlphabet.matchAll(/QStringLiteral\("([^"]*)"\)/g)].map(m=>m[1]).join("");
+const atlasCount = Number(rendererSource.match(/kFlowGlyphCount = (\d+);/)?.[1]);
+assert.equal(glyphs.length, atlasCount);
+assert.equal(glyphs.slice(0,16), "0123456789ABCDEF");
+assert.equal(glyphs.slice(16,25), ".:-=+*#%@");
+assert.match(rendererSource, /kFlowGlyphCount, 0, GL_RED, GL_UNSIGNED_BYTE, atlas\.constBits\(\)/);
+assert.match(waveFragment, /if \(uAsciiMode == 1 \|\| uAsciiMode == 2\)/);
+assert.match(waveFragment, /if \(uAsciiMode == 3\)/);
+console.log("ASCII mode selection and shared glyph atlas contract passed");

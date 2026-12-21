@@ -40,6 +40,7 @@ class XmbRendererItem : public QQuickFramebufferObject
     Q_PROPERTY(bool mouseWheelEnabled READ mouseWheelEnabled WRITE setMouseWheelEnabled NOTIFY mouseWheelEnabledChanged)
     Q_PROPERTY(int interactionDirection READ interactionDirection WRITE setInteractionDirection NOTIFY interactionDirectionChanged)
     Q_PROPERTY(int renderStyle READ renderStyle WRITE setRenderStyle NOTIFY renderStyleChanged)
+    Q_PROPERTY(int asciiMode READ asciiMode WRITE setAsciiMode NOTIFY asciiModeChanged)
     Q_PROPERTY(bool hashFlows READ hashFlows WRITE setHashFlows NOTIFY hashFlowsChanged)
     Q_PROPERTY(bool nebulaFlowEnabled READ nebulaFlowEnabled WRITE setNebulaFlowEnabled NOTIFY nebulaFlowEnabledChanged)
     Q_PROPERTY(int nebulaUpperFlowCount READ nebulaUpperFlowCount WRITE setNebulaUpperFlowCount NOTIFY nebulaStreamsChanged)
@@ -126,6 +127,8 @@ public:
     bool mouseWheelEnabled() const { return m_mouseWheelEnabled; }
     int interactionDirection() const { return m_interactionDirection; }
     int renderStyle() const { return m_renderStyle; }
+    int asciiMode() const { return m_asciiMode; }
+    void setAsciiMode(int mode);
     bool hashFlows() const { return m_hashFlows; }
     bool nebulaFlowEnabled() const { return m_nebulaFlowEnabled; }
     int nebulaUpperFlowCount() const { return m_nebulaUpperFlowCount; }
@@ -279,6 +282,7 @@ signals:
     void mouseWheelEnabledChanged();
     void interactionDirectionChanged();
     void renderStyleChanged();
+    void asciiModeChanged();
     void hashFlowsChanged();
     void nebulaFlowEnabledChanged();
     void nebulaStreamsChanged();
@@ -371,6 +375,7 @@ private:
     bool m_mouseWheelEnabled = true;
     int m_interactionDirection = 0;
     int m_renderStyle = 0;
+    int m_asciiMode = 0;
     bool m_hashFlows = false;
     bool m_nebulaFlowEnabled = false;
     int m_nebulaUpperFlowCount = 1;

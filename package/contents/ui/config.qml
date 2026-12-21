@@ -278,6 +278,7 @@ Item {
     property int cfg_interactionDirection: wallpaperConfiguration ? (wallpaperConfiguration.interactionDirection ?? 0) : 0
     property int cfg_splineBackend: wallpaperConfiguration ? (wallpaperConfiguration.splineBackend ?? 1) : 1
     property int cfg_renderStyle: wallpaperConfiguration ? (wallpaperConfiguration.renderStyle ?? 0) : 0
+    property int cfg_asciiMode: wallpaperConfiguration ? (wallpaperConfiguration.asciiMode ?? 0) : 0
     property bool cfg_hashFlows: wallpaperConfiguration ? (wallpaperConfiguration.hashFlows ?? false) : false
     property bool cfg_mainFlowEnabled: wallpaperConfiguration ? (wallpaperConfiguration.mainFlowEnabled ?? true) : true
     property bool cfg_particlesEnabled: wallpaperConfiguration ? (wallpaperConfiguration.particlesEnabled ?? true) : true
@@ -833,12 +834,16 @@ Item {
                     i18nd("plasma_wallpaper_org.xmbflow.interactive", "Definitely too much (440 × 320)"),
                     i18nd("plasma_wallpaper_org.xmbflow.interactive", "The GPU is crying (560 × 384)"),
                     i18nd("plasma_wallpaper_org.xmbflow.interactive", "Cosmically irresponsible (720 × 480)"),
-                    i18nd("plasma_wallpaper_org.xmbflow.interactive", "Hash flows")
+                    i18nd("plasma_wallpaper_org.xmbflow.interactive", "Hash flows"),
+                    i18nd("plasma_wallpaper_org.xmbflow.interactive", "ASCII Density"),
+                    i18nd("plasma_wallpaper_org.xmbflow.interactive", "ASCII Matrix"),
+                    i18nd("plasma_wallpaper_org.xmbflow.interactive", "ASCII Holographic")
                 ]
-                currentIndex: root.cfg_hashFlows ? count - 1 : root.cfg_quality
+                currentIndex: root.cfg_asciiMode > 0 ? count - 4 + root.cfg_asciiMode : (root.cfg_hashFlows ? count - 4 : root.cfg_quality)
                 onActivated: index => {
-                    root.cfg_hashFlows = index === count - 1;
-                    if (!root.cfg_hashFlows)
+                    root.cfg_asciiMode = Math.max(0, index - (count - 4));
+                    root.cfg_hashFlows = index === count - 4;
+                    if (!root.cfg_hashFlows && root.cfg_asciiMode === 0)
                         root.cfg_quality = index;
                     root.configurationChanged();
                 }
