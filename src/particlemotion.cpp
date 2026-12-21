@@ -8,7 +8,12 @@ namespace XmbParticles
 {
 float particlePerspective(float z)
 {
-    return 1.0f / particlePerspectiveDenominator(z);
+    // Match particlePerspective() in kParticleVertex. Taper the slope to zero
+    // before the cap so a smooth depth change cannot kick the screen position.
+    const float magnitude = std::abs(z);
+    const float edge = std::clamp((magnitude - 0.8f) / 0.8f, 0.0f, 1.0f);
+    const float depth = std::min(magnitude, 0.8f) + 0.8f * edge * (1.0f - 0.5f * edge);
+    return 1.0f / (1.0f + std::copysign(depth, z) * 0.28f);
 }
 
 Motion::Motion(const Settings &settings, std::shared_ptr<LinkedSweep> sweep)

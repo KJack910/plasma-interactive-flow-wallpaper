@@ -12,7 +12,6 @@
 #include "particlegeometry.h"
 #include "particleframepolicy.h"
 #include "particlemotion.h"
-#include "particletrail.h"
 #include "palettecolor.h"
 
 #include <QEvent>
@@ -1248,10 +1247,8 @@ private:
         if (!m_gl)
             return;
         m_gl->glDeleteBuffers(1, &m_particleMotionVbo);
-        m_particleMotionVbo = 0;
-        if (m_particleMotionVao)
-            m_gl->glDeleteVertexArrays(1, &m_particleMotionVao);
-        m_particleMotionVao = 0;
+        m_gl->glDeleteBuffers(1, &m_trailMotionVbo);
+        m_particleMotionVbo = m_trailMotionVbo = 0;
 
         if (m_particleTrailVbo)
             m_gl->glDeleteBuffers(1, &m_particleTrailVbo);
@@ -1267,13 +1264,7 @@ private:
         m_builtParticleBaseCount = 0;
         m_builtParticleSimulation = -1;
         m_builtTrailDensity = -1.0;
-        m_visibleParticleCount = 0;
         m_particleFragmentCount = 0;
-        m_particleFragmentCapacity = 0;
-        m_particleSeeds.clear();
-        m_visibleParticles.clear();
-        m_trailSeeds.clear();
-        m_activeTrails.clear();
     }
 
     void cleanup()
@@ -1397,29 +1388,22 @@ private:
         m_grid.lastColumn = last;
     }
 
-    void createVolumetricSpriteBuffer()
+    void createMotionBuffer(GLuint &buffer, bool perInstance = false)
     {
         using XmbParticles::MotionVertex;
-        using XmbParticles::SpriteVertex;
         static_assert(sizeof(MotionVertex) == 7 * sizeof(float));
         static_assert(offsetof(MotionVertex, alpha) == 4 * sizeof(float));
-        static_assert(sizeof(SpriteVertex) == 11 * sizeof(float));
-        m_gl->glGenVertexArrays(1, &m_particleMotionVao);
-        m_gl->glBindVertexArray(m_particleMotionVao);
-        m_gl->glGenBuffers(1, &m_particleMotionVbo);
-        m_gl->glBindBuffer(GL_ARRAY_BUFFER, m_particleMotionVbo);
-        m_gl->glEnableVertexAttribArray(0);
-        m_gl->glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(SpriteVertex),
-                                   reinterpret_cast<const void *>(offsetof(SpriteVertex, seed)));
-        m_gl->glEnableVertexAttribArray(2);
-        m_gl->glVertexAttribPointer(2, 1, GL_FLOAT, GL_FALSE, sizeof(SpriteVertex),
-                                   reinterpret_cast<const void *>(offsetof(SpriteVertex, emitter)));
+        m_gl->glGenBuffers(1, &buffer);
+        m_gl->glBindBuffer(GL_ARRAY_BUFFER, buffer);
         m_gl->glEnableVertexAttribArray(3);
-        m_gl->glVertexAttribPointer(3, 4, GL_FLOAT, GL_FALSE, sizeof(SpriteVertex), nullptr);
+        m_gl->glVertexAttribPointer(3, 4, GL_FLOAT, GL_FALSE, sizeof(MotionVertex), nullptr);
         m_gl->glEnableVertexAttribArray(4);
-        m_gl->glVertexAttribPointer(4, 3, GL_FLOAT, GL_FALSE, sizeof(SpriteVertex),
+        m_gl->glVertexAttribPointer(4, 3, GL_FLOAT, GL_FALSE, sizeof(MotionVertex),
                                    reinterpret_cast<const void *>(offsetof(MotionVertex, alpha)));
-        m_gl->glBindVertexArray(0);
+        if (perInstance) {
+            m_gl->glVertexAttribDivisor(3, 1);
+            m_gl->glVertexAttribDivisor(4, 1);
+        }
     }
 
     void ensureParticles()
@@ -1433,7 +1417,7 @@ private:
             return;
         cleanupParticles();
 
-        XmbParticles::ParticleData data =
+        const XmbParticles::ParticleData data =
             XmbParticles::build(count, volumetric, trailDensity);
 
         m_gl->glGenVertexArrays(1, &m_particleVao);
@@ -1448,39 +1432,32 @@ private:
         m_gl->glEnableVertexAttribArray(2);
         m_gl->glVertexAttribPointer(2, 1, GL_FLOAT, GL_FALSE, 4 * sizeof(float),
                                     reinterpret_cast<const void *>(3 * sizeof(float)));
-        m_gl->glBindVertexArray(0);
         if (volumetric) {
-            createVolumetricSpriteBuffer();
-            m_particleSeeds = std::move(data.spriteVertices);
-            m_visibleParticles.reserve(count);
+            createMotionBuffer(m_particleMotionVbo);
+            const std::vector<XmbParticles::MotionVertex> initialMotion((static_cast<std::size_t>(count)));
+            m_gl->glBindBuffer(GL_ARRAY_BUFFER, m_particleMotionVbo);
+            m_gl->glBufferData(GL_ARRAY_BUFFER,
+                GLsizeiptr(initialMotion.size() * sizeof(XmbParticles::MotionVertex)),
+                initialMotion.data(), GL_STREAM_DRAW);
         }
+        m_gl->glBindVertexArray(0);
 
-        if (data.trailCount > 0)
+        if (!data.fragmentVertices.empty())
         {
-            using XmbParticles::TrailVertex;
-            static_assert(sizeof(TrailVertex) == 9 * sizeof(float));
-            static_assert(offsetof(TrailVertex, alpha) == 3 * sizeof(float));
             m_gl->glGenVertexArrays(1, &m_particleTrailVao);
             m_gl->glGenBuffers(1, &m_particleTrailVbo);
 
             m_gl->glBindVertexArray(m_particleTrailVao);
             m_gl->glBindBuffer(GL_ARRAY_BUFFER, m_particleTrailVbo);
+            m_gl->glBufferData(GL_ARRAY_BUFFER,
+                               GLsizeiptr(data.fragmentVertices.size() * sizeof(float)),
+                               data.fragmentVertices.data(), GL_STATIC_DRAW);
             m_gl->glEnableVertexAttribArray(0);
-            m_gl->glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(TrailVertex),
-                                       reinterpret_cast<const void *>(offsetof(TrailVertex, seed)));
-            // Trail instances use the world position without the sprite's drift.
-            m_gl->glEnableVertexAttribArray(3);
-            m_gl->glVertexAttribPointer(3, 3, GL_FLOAT, GL_FALSE, sizeof(TrailVertex), nullptr);
-            m_gl->glEnableVertexAttribArray(4);
-            m_gl->glVertexAttribPointer(4, 3, GL_FLOAT, GL_FALSE, sizeof(TrailVertex),
-                                       reinterpret_cast<const void *>(offsetof(TrailVertex, alpha)));
+            m_gl->glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 4 * sizeof(float), nullptr);
             m_gl->glVertexAttribDivisor(0, 1);
-            m_gl->glVertexAttribDivisor(3, 1);
-            m_gl->glVertexAttribDivisor(4, 1);
+            createMotionBuffer(m_trailMotionVbo, true);
             m_gl->glBindVertexArray(0);
-            m_particleFragmentCapacity = std::size_t(data.trailCount) * XmbParticles::fragmentSlots;
-            m_trailSeeds = std::move(data.trailSeeds);
-            m_activeTrails.reserve(m_particleFragmentCapacity);
+            m_particleFragmentCount = GLsizei(data.trailCount * XmbParticles::fragmentSlots);
         }
 
         m_builtParticleCount = count;
@@ -1926,36 +1903,19 @@ private:
     {
         const auto frameMode = XmbParticles::frameRenderMode(
             m_particleSimulation == 1, m_particleFrameReady, m_particleFrame,
-            std::size_t(m_builtParticleCount), m_particleFragmentCapacity);
+            std::size_t(m_builtParticleCount), std::size_t(m_particleFragmentCount));
         const bool volumetricFrame = frameMode == XmbParticles::FrameRenderMode::Volumetric;
-        const auto framebufferSize = framebufferObject()->size();
-        const QVector3D sizes{float(m_particleSize), float(m_particleSecondSize), float(m_particleThirdSize)};
-        const int sizeBuckets = m_particleMixedSizes ? m_particleSizeCount : 1;
-        if (volumetricFrame && (m_particleFrameDirty || framebufferSize != m_particleFramebufferSize)) {
-            const XmbParticles::ParticleView view{m_virtualSizePx, m_referenceSizePx, m_viewportSizePx,
-                m_viewportOriginPx, m_zoomOffsetPx, float(m_zoom), m_renderStyle == 1};
+        if (volumetricFrame && m_particleFrameDirty) {
             const auto upload = [this](GLuint buffer, const auto &vertices) {
                 m_gl->glBindBuffer(GL_ARRAY_BUFFER, buffer);
                 m_gl->glBufferData(GL_ARRAY_BUFFER,
-                    GLsizeiptr(vertices.size() * sizeof(vertices.front())), vertices.data(), GL_STREAM_DRAW);
+                    GLsizeiptr(vertices.size() * sizeof(XmbParticles::MotionVertex)), vertices.data(), GL_STREAM_DRAW);
             };
-            const auto spriteBounds = view.spriteBounds(framebufferSize, sizes, sizeBuckets, m_particleStyle);
-            XmbParticles::packVisibleSprites(m_particleFrame.sprites, m_particleSeeds,
-                                            spriteBounds, m_visibleParticles);
-            m_visibleParticleCount = GLsizei(m_visibleParticles.size());
-            if (m_visibleParticleCount > 0)
-                upload(m_particleMotionVbo, m_visibleParticles);
-            m_particleFragmentCount = 0;
-            if (m_trailIntensity > 0.0 && m_particleTrailVbo) {
-                XmbParticles::packTrails(m_particleFrame.fragments, m_trailSeeds,
-                                         view.trailBounds(framebufferSize, sizes, sizeBuckets), m_activeTrails);
-                m_particleFragmentCount = GLsizei(m_activeTrails.size());
-                if (m_particleFragmentCount > 0)
-                    upload(m_particleTrailVbo, m_activeTrails);
-            }
+            upload(m_particleMotionVbo, m_particleFrame.sprites);
+            if (m_trailMotionVbo)
+                upload(m_trailMotionVbo, m_particleFrame.fragments);
             m_gl->glBindBuffer(GL_ARRAY_BUFFER, 0);
             m_particleFrameDirty = false;
-            m_particleFramebufferSize = framebufferSize;
         }
         m_gl->glEnable(GL_BLEND);
         m_gl->glBlendFunc(GL_ONE, GL_ONE);
@@ -1977,8 +1937,9 @@ private:
         m_particleProgram.setUniformValue("uInteractionSign", interactionSign());
         m_particleProgram.setUniformValue("uRenderStyle", m_renderStyle);
         m_particleProgram.setUniformValue("uParticleStyle", m_particleStyle);
-        m_particleProgram.setUniformValue("uParticleSizes", sizes);
-        m_particleProgram.setUniformValue("uParticleSizeBuckets", sizeBuckets);
+        m_particleProgram.setUniformValue("uParticleSizes",
+            QVector3D(float(m_particleSize), float(m_particleSecondSize), float(m_particleThirdSize)));
+        m_particleProgram.setUniformValue("uParticleSizeBuckets", m_particleMixedSizes ? m_particleSizeCount : 1);
         m_particleProgram.setUniformValue("uParticleSimulation", volumetricFrame ? 1 : 0);
         const int effectiveParticlePalette = m_linkFlowParticleColors
             ? flowParticlePalette(m_waveColorPalette) : m_particleColorStyle;
@@ -2020,6 +1981,7 @@ private:
         m_particleProgram.setUniformValue("uFlowSpacing", m_flowSpacing);
         m_particleProgram.setUniformValue("uViewportOriginPx", QVector2D(m_viewportOriginPx));
         m_particleProgram.setUniformValue("uViewportSizePx", QVector2D(m_viewportSizePx.width(), m_viewportSizePx.height()));
+        const auto framebufferSize = framebufferObject()->size();
         m_particleProgram.setUniformValue("uFramebufferSizePx", QVector2D(framebufferSize.width(), framebufferSize.height()));
         m_particleProgram.setUniformValue("uVirtualSizePx", QVector2D(m_virtualSizePx.width(), m_virtualSizePx.height()));
         m_particleProgram.setUniformValue("uReferenceSizePx", QVector2D(m_referenceSizePx.width(), m_referenceSizePx.height()));
@@ -2034,18 +1996,15 @@ private:
             m_gl->glEnable(GL_PROGRAM_POINT_SIZE);
         if (querySlot)
             m_gl->glBeginQuery(GL_TIME_ELAPSED, querySlot->sprite);
-        const GLsizei spriteCount = volumetricFrame ? m_visibleParticleCount : m_builtParticleCount;
-        if (spriteCount > 0) {
-            m_gl->glBindVertexArray(volumetricFrame ? m_particleMotionVao : m_particleVao);
-            m_gl->glDrawArrays(GL_POINTS, 0, spriteCount);
-        }
+        m_gl->glBindVertexArray(m_particleVao);
+        m_gl->glDrawArrays(GL_POINTS, 0, m_builtParticleCount);
         if (querySlot)
         {
             m_gl->glEndQuery(GL_TIME_ELAPSED);
             querySlot->spritePending = true;
         }
 
-        if (volumetricFrame && m_trailIntensity > 0.0 && m_particleFragmentCount > 0)
+        if (volumetricFrame && m_particleFragmentCount > 0)
         {
             m_particleProgram.setUniformValue("uTrailPass", 1);
 
@@ -2189,15 +2148,10 @@ private:
     GLuint m_particleVbo = 0;
     GLuint m_fogNoise = 0;
     GLuint m_particleMotionVbo = 0;
-    GLuint m_particleMotionVao = 0;
-    std::vector<float> m_particleSeeds;
-    std::vector<XmbParticles::SpriteVertex> m_visibleParticles;
-    std::vector<float> m_trailSeeds;
-    std::vector<XmbParticles::TrailVertex> m_activeTrails;
+    GLuint m_trailMotionVbo = 0;
     XmbParticles::Frame m_particleFrame;
     bool m_particleFrameReady = false;
     bool m_particleFrameDirty = false;
-    QSize m_particleFramebufferSize;
     GLuint m_particleTrailVao = 0;
     GLuint m_particleTrailVbo = 0;
 
@@ -2205,9 +2159,7 @@ private:
     int m_builtParticleBaseCount = 0;
     int m_builtParticleSimulation = -1;
     double m_builtTrailDensity = -1.0;
-    GLsizei m_visibleParticleCount = 0;
     GLsizei m_particleFragmentCount = 0;
-    std::size_t m_particleFragmentCapacity = 0;
     std::array<ParticleGpuQuerySlot, 3> m_particleGpuQueries{};
     int m_particleGpuQueryCursor = 0;
     bool m_particleGpuTimersEnabled = false;

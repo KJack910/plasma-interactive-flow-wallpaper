@@ -35,8 +35,8 @@ for (const [name, defaultValue] of particleControls) {
 assert.match(rendererSource, /uParticleColorStyle/);
 assert.match(rendererSource, /uTrailIntensity/);
 assert.match(rendererSource, /m_particleMotion->frame\(m_particleTime, float\(m_trailLength\)/);
-assert.match(rendererSource, /spriteCount = volumetricFrame \? m_visibleParticleCount : m_builtParticleCount/,
-    "volumetric sprites use the visible count, while pseudo-2D uses the configured count");
+assert.match(rendererSource, /glDrawArrays\(GL_POINTS, 0, m_builtParticleCount\)/,
+    "the sprite pass must draw only the configured base particle count");
 assert.match(rendererSource, /glBindVertexArray\(m_particleTrailVao\);\s*m_gl->glDrawArraysInstanced\(GL_TRIANGLE_STRIP, 0, 4, m_particleFragmentCount\)/,
     "the fragment footprint must be clipped at the viewport, not culled by its center");
 assert.match(rendererSource, /src->m_particleMotion->settings\(\) == src->particleMotionSettings\(\)/,
