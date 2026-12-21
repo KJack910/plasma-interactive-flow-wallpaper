@@ -200,6 +200,28 @@
       <label>Particle simulation: pseudo-2D or volumetric 3D.</label>
       <default>0</default>
     </entry>
+    <entry name="wakeWrap" type="Bool">
+      <label>Wrap impact waves across the flow boundaries.</label>
+      <default>false</default>
+    </entry>
+    <entry name="chainReaction" type="Bool">
+      <default>false</default>
+    </entry>
+    <entry name="criticalEvent" type="Bool">
+      <default>false</default>
+    </entry>
+    <entry name="reactionSensitivity" type="Double">
+      <min>0.25</min><max>2.0</max><default>1.0</default>
+    </entry>
+    <entry name="criticalThreshold" type="Double">
+      <min>0.25</min><max>2.0</max><default>1.0</default>
+    </entry>
+    <entry name="megaIntensity" type="Double">
+      <min>0.5</min><max>2.0</max><default>1.0</default>
+    </entry>
+    <entry name="recoveryDuration" type="Double">
+      <min>1.0</min><max>8.0</max><default>3.0</default>
+    </entry>
     <entry name="trailIntensity" type="Double">
       <label>Particle trail intensity multiplier.</label>
       <default>1.0</default>

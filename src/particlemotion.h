@@ -5,8 +5,10 @@
 #include <QSizeF>
 #include <QVector2D>
 #include <QVector3D>
+#include <QVector4D>
 
 #include <cstdint>
+#include <memory>
 #include <vector>
 
 namespace XmbParticles
@@ -30,6 +32,8 @@ struct Settings
     int lower = 1;
     int style = 0;
     bool mirrored = false;
+    bool wakeWrap = false;
+    XmbRibbon::ReactionSettings reaction;
 
     bool operator==(const Settings &) const = default;
 };
@@ -64,12 +68,20 @@ struct Frame
     std::vector<MotionVertex> sprites;
     std::vector<MotionVertex> fragments;
     XmbRibbon::Field wake{};
+    QVector4D sweep{};
+    float calm = 0;
+};
+
+struct LinkedSweep
+{
+    std::int64_t start = -1;
+    float origin = 0, intensity = 1, recovery = 3;
 };
 
 class Motion
 {
 public:
-    explicit Motion(const Settings &settings);
+    explicit Motion(const Settings &settings, std::shared_ptr<LinkedSweep> sweep = {});
     const Settings &settings() const { return m_settings; }
     void advance(double seconds, const Interaction &interaction, double waveSeconds);
     void frame(double seconds, float trailLength, Frame &out) const;
@@ -87,7 +99,7 @@ private:
     {
         float a, b, c;
         int lane, initialLane;
-        QVector3D offset{}, velocity{};
+        QVector3D offset{}, velocity{}, gestureOrigin{};
         Sample previous{}, current{};
         int flightTicks = 0;
         int reattachTicks = 0;
@@ -97,6 +109,9 @@ private:
     {
         float distance = 0.0f;
         std::int64_t nextImpact = 0;
+    };
+    struct Emitter
+    {
         std::int64_t nextFragment = 0;
         int fragmentSlot = 0;
     };
@@ -112,17 +127,21 @@ private:
     Sample basePose(const Particle &particle, float time, const XmbRibbon::Field &guide) const;
     int receivingLane(const Particle &particle, const QVector3D &position, float waveTime, float widthRatio) const;
     void advanceFragments(std::int64_t tick, float widthRatio);
-    void emitFragment(int emitter, Contact &contact, const Particle &particle, std::int64_t tick);
+    void emitFragment(int emitter, Emitter &contact, const Particle &particle, std::int64_t tick);
 
     Settings m_settings;
+    std::shared_ptr<LinkedSweep> m_linkedSweep;
     std::array<XmbRibbon::Lane, XmbRibbon::maxLanes> m_lanes{};
     int m_laneCount = 0;
     XmbRibbon::Field m_guide{}, m_wake{}, m_previousWake{};
     XmbRibbon::Field m_previousGuide{};
     float m_previousWaveTime = 0.0f;
     XmbRibbon::Wakes m_impacts;
+    QVector4D m_sweep{}, m_previousSweep{};
     std::vector<Particle> m_particles;
     std::vector<Contact> m_contacts;
+    int m_contactStride = 1;
+    std::vector<Emitter> m_emitters;
     std::vector<Fragment> m_fragments;
     std::int64_t m_tick = -1;
     std::int64_t m_firstTick = 0;

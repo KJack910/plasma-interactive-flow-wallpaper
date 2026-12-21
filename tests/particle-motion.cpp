@@ -186,6 +186,11 @@ void checkPropagatingImpact()
           "the backward front does not overtake the forward front in amplitude late in the pulse");
     heavy.advance(0.8f, geometry);
     heavy.render(20.0f, b);
+    check(b[origin - 117] > 0.003f && b[origin + 117] > 0.0f,
+          "both fronts continue beyond 1300 pixels until the domain ends");
+    heavy.advance(0.5f, geometry);
+    heavy.render(20.0f, b);
+    check(heavy.empty(), "open edges discard outgoing fronts without wrapping");
     check(std::all_of(b.begin(), b.end(), [](float v) { return v == 0.0f; }), "the fronts expire without a residual bend");
 }
 
@@ -301,6 +306,9 @@ void checkRibbonTransfer()
     }
     for (int tick = 0; tick < 60; ++tick)
         crossingRibbons.advance(dt, coupled);
+    crossingRibbons.render(pixelsPerColumn, out);
+    check(*rowPeak(out, 1) > 0.0f, "the transferred wave continues to the edge");
+    crossingRibbons.advance(0.5f, coupled);
     crossingRibbons.render(pixelsPerColumn, out);
     check(*rowPeak(out, 0) == 0.0f && *rowPeak(out, 1) == 0.0f, "transfer cannot prolong the original pulse indefinitely");
 }
@@ -423,8 +431,8 @@ void checkDetachedReturn()
           "a strong gesture leaves enough momentum to keep moving after release");
     for (int tick = 24; tick <= 185; ++tick)
         step(tick, {});
-    check(distance(frame.sprites.front().pose, origin) < 1e-4f,
-          "without a receiving flow, a detached particle settles back to its origin guide");
+    check(distance(frame.sprites.front().pose, origin) >= peak - 1e-4f,
+          "a detached particle must not spring back after release");
 }
 
 void checkWorldSpaceHandoff()
@@ -467,6 +475,213 @@ void checkWorldSpaceHandoff()
         return;
     }
     check(false, "the fixture must actually detach the particle before testing the handoff");
+}
+
+void checkLinkedSweep()
+{
+    Settings s;
+    s.virtualSize = {4480, 1080};
+    s.referenceSize = {1920, 1080};
+    s.domainLeft = -1.5f;
+    s.domainRight = 2.5f;
+    s.count = 100;
+    s.speed = 0;
+    s.wakeWrap = true;
+    s.reaction = {true, true, 2, 0.5f, 2, 3};
+    auto shared = std::make_shared<LinkedSweep>();
+    Motion source(s, shared);
+    s.reaction = {};
+    Motion other(s, shared), isolated(s);
+    Frame a, b, c;
+    bool left = false, right = false, calm = false;
+    for (int tick = 0; tick <= 420; ++tick) {
+        const double time = 137.0 + tick / 60.0;
+        advance(source, time);
+        if (tick < 30) {
+            for (int x = 16; x < 256; x += 32) {
+                MotionTestAccess::hit(source, x - 0.25f);
+                MotionTestAccess::hit(source, x + 0.25f);
+            }
+        }
+        if (tick % 2)
+            continue;
+        advance(other, time);
+        advance(isolated, time);
+        source.frame(time, 1, a);
+        other.frame(time, 1, b);
+        isolated.frame(time, 1, c);
+        check(c.sweep.w() == 0 && c.calm == 0, "independent desktops never receive a linked event");
+        check(std::abs(a.calm - b.calm) < 0.001f, "linked recovery follows the source duration");
+        calm |= b.calm > 0.95f;
+        if (a.sweep.w() > 0.01f)
+            check((a.sweep - b.sweep).length() < 0.001f, "different monitor settings must share the same sweep");
+        left |= b.wake[110] > 0.45f;
+        right |= b.wake[145] > 0.45f;
+    }
+    check(left && right && calm && b.calm == 0, "the shared crest must cross both outputs and recover");
+}
+
+void checkReactionFromParticles()
+{
+    Settings s;
+    s.virtualSize = s.referenceSize = {1920, 1080};
+    s.domainLeft = -1.5f;
+    s.domainRight = 2.5f;
+    s.reaction = {true, true};
+    s.stride = 800;
+    Motion motion(s);
+    Frame frame;
+    bool swept = false;
+    for (int tick = 0; tick < 600; ++tick) {
+        const float t = tick / 60.0f;
+        const Interaction gesture{.pointer = {960 + 780 * std::sin(3*t), 540 + 320 * std::sin(5*t)},
+                                  .zoomOffset = {576, 324}, .zoom = 0.4f, .radius = 2.5f, .strength = 2.05f};
+        const double time = 137.0 + tick / 60.0;
+        motion.advance(time, gesture, t);
+        motion.frame(time, 1, frame);
+        swept |= frame.sweep.w() > 0.25f;
+        if (swept && frame.calm > 0.95f)
+            return;
+    }
+    check(false, "particle crossings must drive the sweep and calm even with sparse trails");
+}
+
+void checkReaction()
+{
+    using namespace XmbRibbon;
+    Field flat{}, depth{}, out{};
+    std::fill_n(depth.begin() + columns, columns, 1.0f);
+    const Geometry g{flat, depth, 2, 30.0f, 540.0f};
+    constexpr float dt = 1.0f / 60.0f;
+    for (bool wrap : {false, true}) {
+        const ReactionSettings settings{true, true, 2.0f, 0.5f, 1.0f, 2.0f};
+        Wakes local(wrap, settings), spread(wrap, settings), chainOnly(wrap, {true});
+        for (int i = 0; i < 8; ++i) {
+            for (float dx : {-1.0f, 1.0f}) {
+                local.hit(0, 80 + dx, 0.11f);
+                spread.hit(0, 16 + 32 * i + dx, 0.11f);
+                chainOnly.hit(0, 16 + 32 * i + dx, 0.11f);
+            }
+        }
+        local.advance(dt, g);
+        check(!local.critical(), "a single hotspot cannot cause global criticality");
+        Wakes standard(wrap, {true, true});
+        for (int x = 16; x < 256; x += 32) {
+            standard.hit(0, x - 1, 0.11f);
+            standard.hit(0, x + 1, 0.11f);
+        }
+        for (int i = 0; i < 600; ++i) {
+            standard.advance(dt, g);
+            check(!standard.critical(), "a single burst must not sustain its own critical reaction");
+        }
+        bool triggered = false, swept = false;
+        for (int i = 0; i < 360; ++i) {
+            spread.advance(dt, g);
+            chainOnly.advance(dt, g);
+            check(!chainOnly.critical(), "chain reactions alone cannot trigger the reset");
+            triggered |= spread.critical();
+            spread.render(30, out);
+            for (float v : out)
+                check(std::isfinite(v) && std::abs(v) <= 0.65f, "reaction remains bounded");
+            swept |= *std::max_element(out.begin() + columns, out.begin() + 2 * columns) > 0.16f;
+        }
+        check(triggered, "distributed collisions must trigger criticality");
+        check(swept, "mega wave reaches even a depth-isolated ribbon");
+        check(spread.empty() && !spread.critical(), "recovery clears all circulating waves");
+        spread.hit(0, 10, 0.1f);
+        spread.render(30, out);
+        check(out[10] > 0.09f, "ordinary hits resume after recovery");
+    }
+}
+
+void checkWaveCollisions()
+{
+    using namespace XmbRibbon;
+    Field flat{}, depth{}, out{}, single{}, normal{}, separated{};
+    std::fill_n(depth.begin() + columns, columns, 1.0f);
+    const Geometry geometry{flat, depth, 2, 30.0f, 540.0f};
+    for (bool wrap : {false, true}) {
+        Wakes pair(wrap), isolated(wrap), separate(wrap);
+        pair.hit(0, 108, 0.06f);
+        pair.hit(0, 148, -0.06f);
+        isolated.hit(0, 148, -0.06f);
+        separate.hit(1, 108, 0.06f);
+        separate.hit(0, 148, -0.06f);
+        for (int tick = 1; tick <= 50; ++tick) {
+            for (auto *waves : {&pair, &isolated, &separate})
+                waves->advance(1.0f / 60.0f, geometry);
+            pair.render(30, out);
+            if (tick == 19)
+                check(out[128] < 0, "approaching crests must not trigger an early shock");
+            if (tick == 20)
+                check(out[128] < -0.025f, "opposite signed waves produce a shock at contact");
+        }
+        isolated.render(30, single);
+        separate.render(30, separated);
+        check(std::equal(single.begin(), single.begin() + columns, separated.begin()),
+              "waves on separate ribbons do not collide");
+        check(out[83] < -0.003f && out[173] < -0.003f && out[128] == 0,
+              "the new wave radiates both ways beyond the original crests");
+        if (!wrap)
+            normal = single;
+        else
+            check(std::abs(single[98]) > 1.5f * std::abs(normal[98]),
+                  "Pac-Man waves retain more strength along the ribbon");
+        Wakes seam(wrap);
+        seam.hit(0, 236, 0.06f);
+        seam.hit(0, 20, 0.06f);
+        seam.advance(50.0f / 60.0f, geometry);
+        seam.render(30, out);
+        check(wrap ? out[45] > 0.003f && out[211] > 0.003f : out[45] == 0 && out[211] == 0,
+              "only wrapped waves collide across the seam and use the remaining substep");
+    }
+}
+
+void checkWakeEdges()
+{
+    using namespace XmbRibbon;
+    Settings settings;
+    settings.virtualSize = settings.referenceSize = {1920, 1080};
+    settings.domainLeft = -1.5f;
+    settings.domainRight = 2.5f;
+    settings.count = settings.stride = 100;
+    settings.speed = 0.0f;
+    settings.upper = settings.lower = 0;
+    settings.center = 1;
+    for (bool wrap : {false, true}) {
+        settings.wakeWrap = wrap;
+        for (int edge : {0, columns - 1}) {
+            Motion motion(settings);
+            motion.advance(137.0, {}, 0.0);
+            MotionTestAccess::hit(motion, edge);
+            Frame frame;
+            for (int tick = 1; tick <= 275; ++tick) {
+                const double time = 137.0 + tick / 60.0;
+                motion.advance(time, {}, 0.0);
+                motion.frame(time, 1.0f, frame);
+                if (wrap)
+                    check(std::abs(frame.wake[0] - frame.wake[columns - 1]) < 1e-5f,
+                          "wrapped wave shoulders must match across the seam");
+                if (tick == 16) {
+                    const int opposite = edge == 0 ? columns - 17 : 16;
+                    check(wrap ? frame.wake[opposite] > 0.01f : frame.wake[opposite] == 0.0f,
+                          "only Pac-Man mode propagates across either edge");
+                }
+            }
+            const float peak = *std::max_element(frame.wake.begin(), frame.wake.end());
+            check(wrap ? peak > 0.0f && peak < 0.03f : peak == 0.0f,
+                  "a full circuit retains attenuation, while open boundaries clear");
+        }
+    }
+
+    Wakes busy(true);
+    for (int i = 0; i < 192; ++i)
+        busy.hit(0, 64.0f, 0.001f);
+    busy.hit(1, 128.0f, -0.10f);
+    Field field{};
+    busy.render(30.0f, field);
+    check(std::abs(field[columns + 128] + 0.13f) < 1e-6f,
+          "circulating waves must not block new particle impacts at capacity");
 }
 
 void checkWakeAffectsOnlyRibbon()
@@ -754,6 +969,11 @@ int main()
     checkParticleFrameFallbackPolicy();
     checkLaneCapture();
     checkDetachedReturn();
+    checkWaveCollisions();
+    checkReaction();
+    checkLinkedSweep();
+    checkReactionFromParticles();
+    checkWakeEdges();
     checkWakeAffectsOnlyRibbon();
     checkWorldSpaceHandoff();
     checkClickReturn();
@@ -804,8 +1024,17 @@ int main()
     }
     control.frame(startTime + 2.5, 1.0f, idle);
     disturbed.frame(startTime + 2.5, 1.0f, active);
-    check(distance(idle.sprites[0].pose, active.sprites[0].pose) < 1e-4f,
-          "drag settles the particle back to its carrier");
+    const auto displacement = active.sprites[0].pose.position - idle.sprites[0].pose.position;
+    check(displacement.length() > 0.001f, "drag must leave a persistent displacement");
+    for (int step = 151; step <= 180; ++step) {
+        const double time = startTime + step / 60.0;
+        advance(control, time);
+        advance(disturbed, time);
+    }
+    control.frame(startTime + 3.0, 1.0f, idle);
+    disturbed.frame(startTime + 3.0, 1.0f, active);
+    check((active.sprites[0].pose.position - idle.sprites[0].pose.position - displacement).length() < 1e-4f,
+          "natural motion must continue from the displaced position");
 
     // Existing fragments stay at the old edge when the emitter respawns.
     settings.stride = 1;

@@ -67,6 +67,13 @@ class XmbRendererItem : public QQuickFramebufferObject
     Q_PROPERTY(qreal nebulaIntensity READ nebulaIntensity WRITE setNebulaIntensity NOTIFY nebulaIntensityChanged)
     Q_PROPERTY(qreal nebulaSpread READ nebulaSpread WRITE setNebulaSpread NOTIFY nebulaSpreadChanged)
     Q_PROPERTY(int particleSimulation READ particleSimulation WRITE setParticleSimulation NOTIFY particleSimulationChanged)
+    Q_PROPERTY(bool wakeWrap READ wakeWrap WRITE setWakeWrap NOTIFY wakeWrapChanged)
+    Q_PROPERTY(bool chainReaction MEMBER m_chainReaction NOTIFY chainReactionChanged)
+    Q_PROPERTY(bool criticalEvent MEMBER m_criticalEvent NOTIFY criticalEventChanged)
+    Q_PROPERTY(qreal reactionSensitivity MEMBER m_reactionSensitivity NOTIFY reactionSensitivityChanged)
+    Q_PROPERTY(qreal criticalThreshold MEMBER m_criticalThreshold NOTIFY criticalThresholdChanged)
+    Q_PROPERTY(qreal megaIntensity MEMBER m_megaIntensity NOTIFY megaIntensityChanged)
+    Q_PROPERTY(qreal recoveryDuration MEMBER m_recoveryDuration NOTIFY recoveryDurationChanged)
     Q_PROPERTY(qreal trailIntensity READ trailIntensity WRITE setTrailIntensity NOTIFY trailIntensityChanged)
     Q_PROPERTY(qreal trailDensity READ trailDensity WRITE setTrailDensity NOTIFY trailDensityChanged)
     Q_PROPERTY(qreal trailLength READ trailLength WRITE setTrailLength NOTIFY trailLengthChanged)
@@ -145,6 +152,7 @@ public:
     qreal nebulaIntensity() const { return m_nebulaIntensity; }
     qreal nebulaSpread() const { return m_nebulaSpread; }
     int particleSimulation() const { return m_particleSimulation; }
+    bool wakeWrap() const { return m_wakeWrap; }
     qreal trailIntensity() const { return m_trailIntensity; }
     qreal trailDensity() const { return m_trailDensity; }
     qreal trailLength() const { return m_trailLength; }
@@ -216,6 +224,7 @@ public:
     void setNebulaIntensity(qreal value);
     void setNebulaSpread(qreal value);
     void setParticleSimulation(int value);
+    void setWakeWrap(bool value);
     void setTrailIntensity(qreal value);
     void setTrailDensity(qreal value);
     void setTrailLength(qreal value);
@@ -288,6 +297,13 @@ signals:
     void nebulaIntensityChanged();
     void nebulaSpreadChanged();
     void particleSimulationChanged();
+    void wakeWrapChanged();
+    void chainReactionChanged();
+    void criticalEventChanged();
+    void reactionSensitivityChanged();
+    void criticalThresholdChanged();
+    void megaIntensityChanged();
+    void recoveryDurationChanged();
     void trailIntensityChanged();
     void trailDensityChanged();
     void trailLengthChanged();
@@ -378,6 +394,13 @@ private:
     qreal m_nebulaIntensity = 0.38;
     qreal m_nebulaSpread = 0.85;
     int m_particleSimulation = 0;
+    bool m_wakeWrap = false;
+    bool m_chainReaction = false;
+    bool m_criticalEvent = false;
+    qreal m_reactionSensitivity = 1.0;
+    qreal m_criticalThreshold = 1.0;
+    qreal m_megaIntensity = 1.0;
+    qreal m_recoveryDuration = 3.0;
     qreal m_trailIntensity = 1.0;
     qreal m_trailDensity = 1.0;
     qreal m_trailLength = 1.0;

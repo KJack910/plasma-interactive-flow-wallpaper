@@ -35,6 +35,12 @@ bool validValue(const QMetaProperty &property, const QJsonValue &value)
             return true;
         if (name == "cfg_particleSize" || name == "cfg_particleSecondSize" || name == "cfg_particleThirdSize")
             return number >= 1.0 && number <= 12.0;
+        if (name == "cfg_reactionSensitivity" || name == "cfg_criticalThreshold")
+            return number >= 0.25 && number <= 2.0;
+        if (name == "cfg_megaIntensity")
+            return number >= 0.5 && number <= 2.0;
+        if (name == "cfg_recoveryDuration")
+            return number >= 1.0 && number <= 8.0;
         if (name == "cfg_nebulaIntensity")
             return number >= 0.0 && number <= 1.0;
         if (name == "cfg_nebulaSpread")

@@ -226,6 +226,7 @@ layout(location=0) in vec2 aPos;
 uniform sampler2D uSplineTex;
 uniform sampler2D uRibbonWake;
 uniform bool uRibbonWakeEnabled;
+uniform float uReactionCalm;
 uniform int uRibbonLane;
 uniform float uTime;
 uniform float flowSpeed;
@@ -342,7 +343,7 @@ void main() {
     );
     float totalWave = (baseWave + structured) * waveHeightScale;
     totalWave = waveSoftClip * tanh(totalWave / max(waveSoftClip, 1e-4));
-    p.y -= totalWave;
+    p.y -= totalWave * (1.0 - 0.85 * uReactionCalm);
     vec2 uv2 = splineUv;
     uv2.x = fract(uv2.x + uTime * flowSpeed * 0.06 * timeStep);
     p.z -= texture(uSplineTex, uv2).r * zDetailScale;
@@ -946,17 +947,23 @@ void main() {
         struct Entry {
             const QScreen *reference;
             std::weak_ptr<XmbParticles::Motion> motion;
+            std::shared_ptr<XmbParticles::LinkedSweep> sweep;
         };
         static std::vector<Entry> worlds;
         std::erase_if(worlds, [](const Entry &entry) { return entry.motion.expired(); });
+        std::shared_ptr<XmbParticles::LinkedSweep> sweep;
         for (const auto &entry : worlds) {
             if (entry.reference == reference) {
+                sweep = entry.sweep;
                 if (auto world = entry.motion.lock(); world && world->settings() == settings)
                     return world;
             }
         }
-        auto world = std::make_shared<XmbParticles::Motion>(settings);
-        worlds.push_back({reference, world});
+        // Different per-output particle settings still share one desktop event.
+        if (!sweep)
+            sweep = std::make_shared<XmbParticles::LinkedSweep>();
+        auto world = std::make_shared<XmbParticles::Motion>(settings, sweep);
+        worlds.push_back({reference, world, sweep});
         return world;
     }
 
@@ -1546,6 +1553,7 @@ private:
         m_gl->glDisable(GL_BLEND);
         m_nebulaProgram.bind();
         m_nebulaProgram.setUniformValue("uGasTime", float(m_waveTime));
+        m_nebulaProgram.setUniformValue("uCriticalSweep", m_particleFrameReady ? m_particleFrame.sweep : QVector4D{});
         std::array<QVector4D, XmbNebula::maxStreams> shape;
         std::array<QVector3D, XmbNebula::maxStreams> primary, secondary;
         std::array<QVector2D, XmbNebula::maxStreams> motion;
@@ -1717,6 +1725,7 @@ private:
         // One compact field per scene, not a per-vertex loop over particles.
         const bool hasWake = m_particleSimulation == 1 && !m_multiscreenDebug && !m_particleFrame.sprites.empty();
         m_waveProgram.setUniformValue("uRibbonWakeEnabled", hasWake);
+        m_waveProgram.setUniformValue("uReactionCalm", hasWake ? m_particleFrame.calm : 0.0f);
         m_waveProgram.setUniformValue("uRibbonWake", 1);
         if (hasWake) {
             m_gl->glActiveTexture(GL_TEXTURE1);
@@ -2576,6 +2585,10 @@ XmbParticles::Settings XmbRendererItem::particleMotionSettings() const
         .count = m_particleCount, .stride = XmbParticles::trailStride(m_trailDensity),
         .upper = m_upperFlowCount, .center = center, .lower = m_lowerFlowCount,
         .style = m_particleStyle, .mirrored = m_renderStyle == 1,
+        .wakeWrap = m_wakeWrap,
+        .reaction = {m_chainReaction && m_mainFlowEnabled, m_criticalEvent,
+                     float(std::clamp(m_reactionSensitivity, 0.25, 2.0)), float(std::clamp(m_criticalThreshold, 0.25, 2.0)),
+                     float(std::clamp(m_megaIntensity, 0.5, 2.0)), float(std::clamp(m_recoveryDuration, 1.0, 8.0))},
     };
 }
 
@@ -3171,6 +3184,15 @@ void XmbRendererItem::setParticleSimulation(int value)
         return;
     m_particleSimulation = value;
     emit particleSimulationChanged();
+    update();
+}
+
+void XmbRendererItem::setWakeWrap(bool value)
+{
+    if (m_wakeWrap == value)
+        return;
+    m_wakeWrap = value;
+    emit wakeWrapChanged();
     update();
 }
 

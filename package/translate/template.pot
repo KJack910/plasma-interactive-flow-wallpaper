@@ -556,3 +556,31 @@ msgstr ""
 #: package/contents/ui/config.qml:815
 msgid "Spacing within nebula groups:"
 msgstr ""
+
+#: package/contents/ui/config.qml:533
+msgid "Pac-Man effect: impact waves reappear on the opposite side"
+msgstr ""
+
+#: package/contents/ui/config.qml:566
+msgid "Chain reaction"
+msgstr ""
+
+#: package/contents/ui/config.qml:573
+msgid "Reaction sensitivity:"
+msgstr ""
+
+#: package/contents/ui/config.qml:578
+msgid "Supercritical event"
+msgstr ""
+
+#: package/contents/ui/config.qml:585
+msgid "Critical threshold:"
+msgstr ""
+
+#: package/contents/ui/config.qml:591
+msgid "Mega wave intensity:"
+msgstr ""
+
+#: package/contents/ui/config.qml:598
+msgid "Recovery duration:"
+msgstr ""

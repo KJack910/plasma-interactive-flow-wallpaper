@@ -156,6 +156,25 @@ Item {
         root.cfg_particleSize = root.effectiveParticleSize;
     }
 
+    component ReactionSlider: RowLayout {
+        id: control
+        required property string settingLabel
+        required property real currentValue
+        property real minimum: 0.25
+        property bool seconds: false
+        signal edited(real amount)
+        Kirigami.FormData.label: settingLabel
+        Slider {
+            id: adjustment
+            Layout.preferredWidth: 260
+            from: control.minimum; to: control.seconds ? 8.0 : 2.0
+            stepSize: control.seconds ? 0.5 : 0.05
+            value: control.currentValue
+            onMoved: control.edited(value)
+        }
+        Label { text: adjustment.value.toFixed(control.seconds ? 1 : 2) + (control.seconds ? " s" : "×") }
+    }
+
     component ParticleSizeSlider: RowLayout {
         id: sizeControl
         required property string settingLabel
@@ -311,6 +330,15 @@ Item {
     readonly property real effectiveParticleSize: cfg_particleSize > 0 ? cfg_particleSize : (cfg_particleStyle === 1 ? 6.6 : 2.6)
     readonly property bool effectiveParticleMix: cfg_particleSize > 0 ? cfg_particleMixedSizes : cfg_particleStyle === 2
     property int cfg_particleSimulation: wallpaperConfiguration ? (wallpaperConfiguration.particleSimulation ?? 0) : 0
+    property bool cfg_wakeWrap: wallpaperConfiguration ? (wallpaperConfiguration.wakeWrap ?? false) : false
+    property bool cfg_chainReaction: wallpaperConfiguration ? (wallpaperConfiguration.chainReaction ?? false) : false
+    property bool cfg_criticalEvent: wallpaperConfiguration ? (wallpaperConfiguration.criticalEvent ?? false) : false
+    property double cfg_reactionSensitivity: wallpaperConfiguration ? (wallpaperConfiguration.reactionSensitivity ?? 1.0) : 1.0
+    property double cfg_criticalThreshold: wallpaperConfiguration ? (wallpaperConfiguration.criticalThreshold ?? 1.0) : 1.0
+    property double cfg_megaIntensity: wallpaperConfiguration ? (wallpaperConfiguration.megaIntensity ?? 1.0) : 1.0
+    property double cfg_recoveryDuration: wallpaperConfiguration ? (wallpaperConfiguration.recoveryDuration ?? 3.0) : 3.0
+    readonly property bool wavesAvailable: cfg_particleSimulation === 1 && cfg_particlesEnabled && cfg_mainFlowEnabled
+    readonly property bool reactionActive: wavesAvailable && cfg_chainReaction
     property double cfg_trailIntensity: wallpaperConfiguration ? (wallpaperConfiguration.trailIntensity ?? 1.0) : 1.0
     property double cfg_trailDensity: wallpaperConfiguration ? (wallpaperConfiguration.trailDensity ?? 1.0) : 1.0
     property double cfg_trailLength: wallpaperConfiguration ? (wallpaperConfiguration.trailLength ?? 1.0) : 1.0
@@ -527,6 +555,51 @@ Item {
                 model: [i18nd("plasma_wallpaper_org.xmbflow.interactive", "Pseudo-2D"), i18nd("plasma_wallpaper_org.xmbflow.interactive", "Volumetric 3D")]
                 currentIndex: root.cfg_particleSimulation
                 onActivated: { root.cfg_particleSimulation = index; root.configurationChanged() }
+            }
+            CheckBox {
+                text: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Pac-Man effect: impact waves reappear on the opposite side")
+                enabled: root.wavesAvailable
+                checked: root.cfg_wakeWrap
+                onToggled: { root.cfg_wakeWrap = checked; root.configurationChanged() }
+            }
+            CheckBox {
+                text: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Chain reaction")
+                enabled: root.wavesAvailable
+                checked: root.cfg_chainReaction
+                onToggled: { root.cfg_chainReaction = checked; root.configurationChanged() }
+            }
+            ReactionSlider {
+                visible: root.reactionActive
+                settingLabel: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Reaction sensitivity:")
+                currentValue: root.cfg_reactionSensitivity
+                onEdited: amount => { root.cfg_reactionSensitivity = amount; root.configurationChanged() }
+            }
+            CheckBox {
+                text: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Supercritical event")
+                enabled: root.reactionActive
+                checked: root.cfg_criticalEvent
+                onToggled: { root.cfg_criticalEvent = checked; root.configurationChanged() }
+            }
+            ReactionSlider {
+                visible: root.reactionActive && root.cfg_criticalEvent
+                settingLabel: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Critical threshold:")
+                currentValue: root.cfg_criticalThreshold
+                onEdited: amount => { root.cfg_criticalThreshold = amount; root.configurationChanged() }
+            }
+            ReactionSlider {
+                visible: root.reactionActive && root.cfg_criticalEvent
+                settingLabel: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Mega wave intensity:")
+                minimum: 0.5
+                currentValue: root.cfg_megaIntensity
+                onEdited: amount => { root.cfg_megaIntensity = amount; root.configurationChanged() }
+            }
+            ReactionSlider {
+                visible: root.reactionActive && root.cfg_criticalEvent
+                settingLabel: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Recovery duration:")
+                minimum: 1.0
+                seconds: true
+                currentValue: root.cfg_recoveryDuration
+                onEdited: amount => { root.cfg_recoveryDuration = amount; root.configurationChanged() }
             }
             ComboBox {
                 Kirigami.FormData.label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Color aesthetic:")

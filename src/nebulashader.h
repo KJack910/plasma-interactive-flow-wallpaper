@@ -30,6 +30,7 @@ uniform vec3 uStreamPrimary[maxStreams];
 uniform vec3 uStreamSecondary[maxStreams];
 uniform vec2 uStreamMotion[maxStreams]; // speed, phase
 uniform float uGasTime;
+uniform vec4 uCriticalSweep;
 uniform int uFogDetail;
 uniform vec2 uViewportOriginPx;
 uniform vec2 uViewportSizePx;
@@ -140,6 +141,13 @@ void main() {
         vec2 swirl = delta * 0.55 + vec2(-delta.y, delta.x) * 0.77 + uFlow * 0.062;
         stirring = vec2(swirl.x, -swirl.y) * (radius / (reference * uZoom))
             * exp(-distance * 2.4) * min(uPointerStrength, 1.35);
+    }
+
+    if (uCriticalSweep.w > 0.0) {
+        float delta = world.x / max(uVirtualSizePx.x, 1.0) + 0.5 - uCriticalSweep.x;
+        float d = (abs(delta) - uCriticalSweep.y) / max(uCriticalSweep.z, 0.0001);
+        float crest = max(0.0, 1.0 - d * d);
+        stirring += vec2(sign(delta) * 0.16, 0.46) * uCriticalSweep.w * crest * crest;
     }
 
     // Cull each stream's envelope, then integrate them together along each

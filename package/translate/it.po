@@ -41,6 +41,28 @@ msgstr "Pseudo-2D"
 msgid "Volumetric 3D"
 msgstr "3D volumetrico"
 
+#: package/contents/ui/config.qml:533
+msgid "Pac-Man effect: impact waves reappear on the opposite side"
+msgstr "Effetto Pac-Man: le onde d’urto rientrano dal lato opposto"
+
+msgid "Chain reaction"
+msgstr "Reazione a catena"
+
+msgid "Reaction sensitivity:"
+msgstr "Sensibilità della reazione:"
+
+msgid "Supercritical event"
+msgstr "Evento di supercriticità"
+
+msgid "Critical threshold:"
+msgstr "Soglia critica:"
+
+msgid "Mega wave intensity:"
+msgstr "Intensità del mega flusso:"
+
+msgid "Recovery duration:"
+msgstr "Durata del riequilibrio:"
+
 #: package/contents/ui/config.qml:309
 msgid "Color aesthetic:"
 msgstr "Aspetto cromatico:"

@@ -16,7 +16,8 @@ float particlePerspective(float z)
     return 1.0f / (1.0f + std::copysign(depth, z) * 0.28f);
 }
 
-Motion::Motion(const Settings &settings) : m_settings(settings)
+Motion::Motion(const Settings &settings, std::shared_ptr<LinkedSweep> sweep)
+    : m_settings(settings), m_linkedSweep(std::move(sweep)), m_impacts(settings.wakeWrap, settings.reaction)
 {
     const auto seeds = build(settings.count, false, 1.0).spriteVertices;
     m_particles.reserve(seeds.size() / 4);
@@ -33,8 +34,12 @@ Motion::Motion(const Settings &settings) : m_settings(settings)
         const int lane = std::min(m_laneCount - 1, int((laneSeed - std::floor(laneSeed)) * m_laneCount));
         m_particles.push_back({a, b, c, lane, lane});
     }
-    m_contacts.resize((int(m_particles.size()) + settings.stride - 1) / settings.stride);
-    m_fragments.resize(m_contacts.size() * fragmentSlots);
+    const int count = int(m_particles.size());
+    // Sample physical contacts independently of the visible trail budget.
+    m_contactStride = settings.reaction.chain ? (count + 1499) / 1500 : settings.stride;
+    m_contacts.resize((count + m_contactStride - 1) / m_contactStride);
+    m_emitters.resize((count + settings.stride - 1) / settings.stride);
+    m_fragments.resize(m_emitters.size() * fragmentSlots);
 }
 
 Motion::Sample Motion::basePose(const Particle &s, float time, const XmbRibbon::Field &guide) const
@@ -133,12 +138,14 @@ void Motion::step(std::int64_t tick, const Interaction &input, float waveTime, b
     const float widthRatio = float(m_settings.virtualSize.width() / m_settings.referenceSize.width());
     if (reset) {
         m_impacts.clear();
+        m_sweep = {};
         m_wake.fill(0.0f);
         std::fill(m_fragments.begin(), m_fragments.end(), Fragment{});
     }
     m_previousGuide = m_guide;
     m_previousWake = m_wake;
     const bool advancingWaves = !m_impacts.empty();
+    const bool wasCritical = m_impacts.critical();
     XmbRibbon::Field depth;
     for (int lane = 0; lane < m_laneCount; ++lane) {
         for (int column = 0; column < XmbRibbon::columns; ++column) {
@@ -173,6 +180,22 @@ void Motion::step(std::int64_t tick, const Interaction &input, float waveTime, b
         }
         m_impacts.advance(dt, {wakeHeight, wakeDepth, m_laneCount, pixelsPerColumn, reference.y() * 0.5f, mid});
     }
+    if (m_linkedSweep) {
+        // Publish once, then use the shared simulation tick even on outputs
+        // running at a different frame rate or resuming mid-sweep.
+        auto &event = *m_linkedSweep;
+        const bool following = event.start >= 0 && tick >= event.start
+            && m_impacts.followSweep(float(tick - event.start) / ticksPerSecond,
+                                     event.origin, event.intensity, event.recovery);
+        if (!following && !wasCritical && m_impacts.critical() && tick >= event.start)
+            event = {tick, m_impacts.origin(), m_settings.reaction.intensity, m_settings.reaction.recovery};
+    }
+    m_previousSweep = m_sweep;
+    const float sweep = m_impacts.sweepAmplitude();
+    const float pitch = (m_settings.domainRight - m_settings.domainLeft) / (XmbRibbon::columns - 1);
+    m_sweep = {m_settings.domainLeft + m_impacts.origin() * pitch, m_impacts.radiusColumns() * pitch,
+               XmbRibbon::Wakes::width * pitch, sweep};
+    const float agitation = m_impacts.instability();
     advanceFragments(tick, widthRatio);
     const QVector2D center(float(m_settings.virtualSize.width()) * 0.5f, float(m_settings.virtualSize.height()) * 0.5f);
     const float radius = std::clamp(reference.x() * 0.07f * input.radius, 32.0f, 260.0f);
@@ -184,6 +207,7 @@ void Motion::step(std::int64_t tick, const Interaction &input, float waveTime, b
         return velocity + ((drift - velocity) * 3.5f + target * 12.0f) * dt;
     };
     int trail = 0;
+    int impact = 0;
     for (std::size_t i = 0; i < m_particles.size(); ++i) {
         auto &s = m_particles[i];
         Sample sample = basePose(s, time, m_guide);
@@ -196,6 +220,7 @@ void Motion::step(std::int64_t tick, const Interaction &input, float waveTime, b
                 sample = basePose(s, time, m_guide);
             }
             s.offset = {};
+            s.gestureOrigin = {};
             s.velocity = {};
             s.flightTicks = s.reattachTicks = s.wrapFadeTicks = 0;
         } else if (input.strength > 0.0f || s.flightTicks || s.reattachTicks || !s.offset.isNull() || !s.velocity.isNull()) {
@@ -252,46 +277,63 @@ void Motion::step(std::int64_t tick, const Interaction &input, float waveTime, b
                 }
                 sample.pose.position = position;
             } else {
-                // Keep the gentle response a damped spring. Detach only under a strong
-                // transverse pull while the particle is still moving away from its guide.
-                // Start with a softer spring so restoring force and damping don't
-                // brake a still fast, displaced head just as the coast blend ends.
+                // Limit sustained hover to one gesture's travel. A fading field
+                // can stop pushing, but cannot pull the particle back.
+                const auto travel = s.offset - s.gestureOrigin;
+                QVector3D push;
+                for (int axis = 0; axis < 3; ++axis) {
+                    const float force = target[axis];
+                    push[axis] = force - std::clamp(travel[axis], std::min(0.0f, force), std::max(0.0f, force));
+                }
                 const float settle = smooth(std::max(0.0f, (returnAge - softReturnTicks)
                     / (reattachCooldown - softReturnTicks)));
                 const float stiffness = std::lerp(27.0f, 100.0f, settle);
                 const float damping = std::lerp(10.0f, 13.0f, settle);
-                const auto spring = s.velocity + ((target - s.offset) * stiffness - s.velocity * damping) * dt;
+                const auto driven = s.velocity + (push * stiffness - s.velocity * damping) * dt;
                 if (blend < 1.0f) {
                     // Blend two world-space displacements: a moving guide must not
                     // add its own acceleration to the first post-flight step.
                     const auto coast = coastVelocity((s.current.pose.position - s.previous.pose.position) / dt, target);
                     const auto carrierDelta = sample.pose.position - (s.current.pose.position - s.offset);
-                    const auto relativeStep = (coast * dt - carrierDelta) * (1.0f - blend) + spring * (dt * blend);
+                    const auto relativeStep = (coast * dt - carrierDelta) * (1.0f - blend) + driven * (dt * blend);
                     s.velocity = relativeStep / dt;
                     s.offset += relativeStep;
                 } else {
-                    s.velocity = spring;
+                    s.velocity = driven;
                     s.offset += s.velocity * dt;
-                    if (target.isNull() && s.offset.lengthSquared() + s.velocity.lengthSquared() < 1e-10f) {
-                        s.offset = {};
+                    if (target.isNull() && s.velocity.lengthSquared() < 1e-10f)
                         s.velocity = {};
-                    }
                 }
                 sample.pose.position += s.offset;
                 if (s.reattachTicks > 0) {
                     --s.reattachTicks;
                 } else if (input.strength >= 1.15f && QVector2D(target.y(), target.z()).lengthSquared() > 0.17f * 0.17f
-                           && QVector2D(s.offset.y(), s.offset.z()).lengthSquared() > 0.10f * 0.10f
-                           && s.velocity.y() * s.offset.y() + s.velocity.z() * s.offset.z() > 0.065f) {
+                           && QVector2D(travel.y(), travel.z()).lengthSquared() > 0.10f * 0.10f
+                           && s.velocity.y() * travel.y() + s.velocity.z() * travel.z() > 0.065f) {
                     s.flightTicks = 1;
                     s.velocity = (sample.pose.position - s.current.pose.position) / dt;
                 }
             }
+            if (target.isNull())
+                s.gestureOrigin = s.offset;
+        }
+        if (!discontinuity && !s.flightTicks && (sweep > 0 || agitation > 0)) {
+            // Integrate displacement rather than snapping back to the carrier.
+            const auto p = sample.pose.position;
+            const float u = 0.5f + p.x() * particlePerspective(p.z()) * 0.5f / widthRatio;
+            const float column = (u - m_settings.domainLeft) / pitch;
+            const float impulse = sweep * m_impacts.crest(column);
+            const float jitter = agitation * 0.075f * std::sin(waveTime * 13.0f + s.a * 47.0f);
+            const QVector3D delta = QVector3D(std::copysign(2.0f * impulse, column - m_impacts.origin()),
+                                              impulse * (2.0f + s.c) + jitter, jitter * 0.5f) * dt;
+            sample.pose.position += delta;
+            s.offset += delta;
+            s.gestureOrigin += delta;
         }
         s.previous = reset ? sample : s.current;
         s.current = sample;
         if (int(i) == trail * m_settings.stride) {
-            auto &contact = m_contacts[trail];
+            auto &contact = m_emitters[trail];
             if (reset) {
                 contact.fragmentSlot = 0;
                 contact.nextFragment = tick + 1 + (trail % 7);
@@ -299,6 +341,9 @@ void Motion::step(std::int64_t tick, const Interaction &input, float waveTime, b
                 emitFragment(trail, contact, s, tick);
             }
             ++trail;
+        }
+        if (int(i) == impact * m_contactStride) {
+            auto &contact = m_contacts[impact++];
             const auto p = sample.pose.position;
             const float u = 0.5f + p.x() * 0.5f / widthRatio;
             const float x = XmbRibbon::column(u, m_settings.domainLeft, m_settings.domainRight);
@@ -306,7 +351,7 @@ void Motion::step(std::int64_t tick, const Interaction &input, float waveTime, b
             if (discontinuity || sample.opacity <= 0.0f || s.previous.lane != s.current.lane) {
                 contact.nextImpact = tick;
             } else if (tick >= contact.nextImpact) {
-                const auto hit = XmbRibbon::crossing(contact.distance, distance, dt);
+                const auto hit = XmbRibbon::crossing(contact.distance, distance, dt, m_settings.reaction.chain);
                 if (hit.amplitude != 0.0f) {
                     // Match the displayed particle head, in shared coordinates before zoom.
                     const auto old = s.previous.pose.position;
@@ -352,7 +397,7 @@ void Motion::advanceFragments(std::int64_t tick, float widthRatio)
     }
 }
 
-void Motion::emitFragment(int emitter, Contact &contact, const Particle &particle, std::int64_t tick)
+void Motion::emitFragment(int emitter, Emitter &contact, const Particle &particle, std::int64_t tick)
 {
     auto &fragment = m_fragments[std::size_t(emitter) * fragmentSlots + contact.fragmentSlot];
     const float variation = std::sin(53.0f * particle.a + 31.0f * particle.b + contact.fragmentSlot * 2.39996f);
@@ -381,6 +426,8 @@ void Motion::frame(double seconds, float trailLength, Frame &out) const
     const double drawTick = std::clamp(seconds * ticksPerSecond - 1.0 + 1e-7,
                                        double(std::max(m_firstTick, m_tick - 1)), double(m_tick));
     const float fraction = float(drawTick - double(m_tick - 1));
+    out.sweep = m_previousSweep * (1.0f - fraction) + m_sweep * fraction;
+    out.calm = m_impacts.calm();
     for (std::size_t i = 0; i < out.wake.size(); ++i)
         out.wake[i] = std::lerp(m_previousWake[i], m_wake[i], fraction);
     const auto interpolate = [](const Sample &older, const Sample &newer, float fraction) {
