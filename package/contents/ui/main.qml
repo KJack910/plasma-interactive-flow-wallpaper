@@ -67,6 +67,7 @@ WallpaperItem {
         mouseWheelEnabled: Boolean(root.cfg.mouseWheelEnabled ?? true)
         interactionDirection: Number(root.cfg.interactionDirection ?? 0)
         renderStyle: Number(root.cfg.renderStyle ?? 0)
+        asciiMode: Number(root.cfg.asciiMode ?? 0)
         hashFlows: Boolean(root.cfg.hashFlows ?? false)
         mainFlowEnabled: Boolean(root.cfg.mainFlowEnabled ?? true)
         particlesEnabled: Boolean(root.cfg.particlesEnabled ?? true)
