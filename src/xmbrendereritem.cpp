@@ -268,6 +268,7 @@ uniform vec2 uReferenceSizePx;
 uniform int uRenderStyle;
 uniform int uParticleStyle;
 uniform bool uHashFlows;
+uniform int uAsciiMode;
 uniform int uHashLane;
 uniform int uHashStrands;
 uniform int uHashFirstColumn;
@@ -281,6 +282,7 @@ out float vDepth;
 out float vWakeGlow;
 out vec2 vHashPlane;
 flat out float vHashGlyph;
+flat out float vAsciiPulse;
 flat out mat3 vHashViewToLocal;
 flat out float vHashDepthScale;
 void main() {
@@ -295,6 +297,13 @@ void main() {
         int digit = column - block * shape.x;
         int value = ((block * 67 + strand * 43 + uHashLane * 131) % shape.y + shape.y) % shape.y;
         vHashGlyph = float(texelFetch(uHashValues, ivec2(digit, value), 0).r);
+        vAsciiPulse = 1.0;
+        if (uAsciiMode == 2 || uAsciiMode == 3) {
+            float tick = uAsciiMode == 2 ? floor(uTime * 2.0 + float(strand) * 0.37) : 0.0;
+            float seed = fract(sin(float(column) * 12.9898 + float(strand) * 78.233 + tick * 3.17) * 43758.5453);
+            vHashGlyph = 16.0 + floor(seed * float(65));
+            vAsciiPulse = pow(1.0 - fract(float(column) * 0.075 + float(strand) * 0.37 + uTime * 0.65), 2.0);
+        }
         strandPhase = float(strand) * 2.40 + float(uHashLane) * 0.79;
         float stagger = fract(sin(float(strand) * 78.233 + float(uHashLane) * 3.13) * 43758.5453);
         // Keep digit spacing even within the digest and leave a narrow gutter at its boundary.
@@ -411,6 +420,10 @@ void main() {
     projectedBaseWorld.y += strikeDisplacement(projectedBaseWorld.x, uRibbonLane);
     vec2 projectedWorld = projectedBaseWorld * uZoom + uZoomOffsetPx;
     if (uHashFlows) {
+        if (uAsciiMode == 1) {
+            float density = clamp(0.5 + 0.35 * sin(p.y * 8.0 + p.z * 2.0), 0.0, 0.999);
+            vHashGlyph = 16.0 + floor(density * 9.0);
+        }
         // Build a local 3D frame for each character. The quad only bounds the
         // rays that can intersect the rotating solid, in shared desktop space.
         float motion = uTime * flowSpeed * 3.2;
@@ -446,6 +459,7 @@ in float vDepth;
 in float vWakeGlow;
 in vec2 vHashPlane;
 flat in float vHashGlyph;
+flat in float vAsciiPulse;
 flat in mat3 vHashViewToLocal;
 flat in float vHashDepthScale;
 out vec4 oColor;
@@ -465,6 +479,7 @@ uniform vec3 uFlowUpperColor;
 uniform vec3 uFlowCenterColor;
 uniform vec3 uFlowLowerColor;
 uniform bool uHashFlows;
+uniform int uAsciiMode;
 uniform float uZoom;
 uniform sampler2DArray uHashAtlas;
 
@@ -559,6 +574,19 @@ void main() {
             + rotatedQ * vec3(0.621, -0.647, 1.703);
     }
     if (uHashFlows) {
+        if (uAsciiMode == 1 || uAsciiMode == 2) {
+            vec2 uv = vec2(vHashPlane.x, -vHashPlane.y) * 0.5 + 0.5;
+            if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) discard;
+            float sdf = texture(uHashAtlas, vec3(uv, vHashGlyph)).r;
+            float aa = max(fwidth(sdf), 0.015);
+            float coverage = 1.0 - smoothstep(0.5 - aa, 0.5 + aa, sdf);
+            if (coverage < 0.05) discard;
+            vec3 ink = clamp(paletteColor, 0.0, 1.0);
+            if (uAsciiMode == 2) ink = mix(ink * 0.28, mix(ink, vec3(0.85, 1.0, 0.9), 0.6), vAsciiPulse);
+            gl_FragDepth = gl_FragCoord.z;
+            oColor = vec4(ink * (1.0 + 0.2 * vWakeGlow), coverage * clamp(sqrt(opacity), 0.0, 1.0));
+            return;
+        }
         vec3 hit;
         float travel;
         if (!traceGlyph(hit, travel))
@@ -580,6 +608,7 @@ void main() {
         }
         vec3 lit = color * (0.42 + 0.77 * diffuse + 0.23 * rim + 0.18 * vWakeGlow);
         lit += mix(color, vec3(1.0), 0.45) * highlight * (uWaveColorPalette == 0 ? 0.16 : 0.46);
+        if (uAsciiMode == 3) lit = mix(lit, vec3(0.48, 0.85, 1.0), clamp(rim * 0.65 + highlight * 0.35, 0.0, 1.0));
         gl_FragDepth = clamp(gl_FragCoord.z + travel * vHashDepthScale, 0.0, 1.0);
         oColor = vec4(lit, clamp((0.94 - vDepth * 0.18) * sqrt(opacity), 0.18, 1.0));
         return;
@@ -1016,6 +1045,7 @@ public:
         m_interactionDirection = src->m_interactionDirection;
         m_renderStyle = src->m_renderStyle;
         m_hashFlows = src->m_hashFlows;
+        m_asciiMode = src->m_asciiMode;
         m_nebulaFlowEnabled = src->m_nebulaFlowEnabled;
         m_nebulaUpperFlowCount = src->m_nebulaUpperFlowCount;
         m_nebulaCenterFlowCount = src->m_nebulaCenterFlowCount;
@@ -1117,7 +1147,7 @@ public:
         renderBackground();
         if (m_mainFlowEnabled || m_multiscreenDebug) {
             const GLuint splineTexture = updateSplineTexture();
-            const bool hashFlows = m_hashFlows && !m_multiscreenDebug;
+            const bool hashFlows = (m_hashFlows || m_asciiMode != 0) && !m_multiscreenDebug;
             if (!hashFlows) {
                 ensureGrid();
                 updateGridVisibleRange();
@@ -1741,6 +1771,7 @@ private:
                                   GL_RED, GL_FLOAT, wake.data());
         }
         m_waveProgram.setUniformValue("uHashFlows", hashFlows);
+        m_waveProgram.setUniformValue("uAsciiMode", m_asciiMode);
         m_waveProgram.setUniformValue("uHashAtlas", 2);
         m_waveProgram.setUniformValue("uHashValues", 3);
         int hashColumnCount = 0;
@@ -2204,6 +2235,7 @@ private:
     int m_lowerFlowCount = 1;
     int m_interactionDirection = 0;
     int m_renderStyle = 0;
+    int m_asciiMode = 0;
     bool m_hashFlows = false;
     bool m_nebulaFlowEnabled = false;
     int m_nebulaUpperFlowCount = 1;
@@ -2929,6 +2961,15 @@ void XmbRendererItem::setRenderStyle(int value)
         return;
     m_renderStyle = value;
     emit renderStyleChanged();
+    update();
+}
+
+void XmbRendererItem::setAsciiMode(int mode)
+{
+    mode = std::clamp(mode, 0, 3);
+    if (m_asciiMode == mode) return;
+    m_asciiMode = mode;
+    emit asciiModeChanged();
     update();
 }
 
