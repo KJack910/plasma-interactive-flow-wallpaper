@@ -79,6 +79,7 @@ namespace
     constexpr int kSplineTexH = XmbSpline::height;
     constexpr int kHashValueCount = 256;
     constexpr int kHashDigits = 16;
+    constexpr int kFlowGlyphCount = 81;
     constexpr int kHashGlyphSize = 48;
     constexpr int kHashStrands = 22;
     constexpr double kHashGlyphSpacing = 4.9; // Unzoomed desktop pixels.
@@ -99,7 +100,7 @@ namespace
 
     QImage makeHashGlyphAtlas()
     {
-        QImage mask(kHashGlyphSize, kHashGlyphSize * kHashDigits, QImage::Format_Grayscale8);
+        QImage mask(kHashGlyphSize, kHashGlyphSize * kFlowGlyphCount, QImage::Format_Grayscale8);
         mask.fill(0);
         QPainter painter(&mask);
         auto font = QFontDatabase::systemFont(QFontDatabase::FixedFont);
@@ -107,7 +108,7 @@ namespace
         font.setWeight(QFont::DemiBold);
         painter.setFont(font);
         painter.setPen(Qt::white);
-        const auto alphabet = QStringLiteral("0123456789ABCDEF");
+        const auto alphabet = QStringLiteral("0123456789ABCDEF") + QStringLiteral(".:-=+*#%@") + QStringLiteral("GHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz!?/|<>[]{}");
         for (int i = 0; i < alphabet.size(); ++i) {
             const QRect tile(0, i * kHashGlyphSize, kHashGlyphSize, kHashGlyphSize);
             painter.drawText(tile, Qt::AlignCenter, alphabet.mid(i, 1));
@@ -118,7 +119,7 @@ namespace
         // The range covers six pixels on either side of the outline.
         constexpr int range = 6;
         QImage atlas(mask.size(), QImage::Format_Grayscale8);
-        for (int glyph = 0; glyph < kHashDigits; ++glyph) {
+        for (int glyph = 0; glyph < kFlowGlyphCount; ++glyph) {
             const int top = glyph * kHashGlyphSize;
             for (int y = 0; y < kHashGlyphSize; ++y) {
                 auto *output = atlas.scanLine(top + y);
@@ -1705,7 +1706,7 @@ private:
         m_gl->glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
         m_gl->glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
         m_gl->glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_R8, kHashGlyphSize, kHashGlyphSize,
-                           kHashDigits, 0, GL_RED, GL_UNSIGNED_BYTE, atlas.constBits());
+                           kFlowGlyphCount, 0, GL_RED, GL_UNSIGNED_BYTE, atlas.constBits());
 
         const auto values = makeHashValues();
         m_gl->glActiveTexture(GL_TEXTURE3);
