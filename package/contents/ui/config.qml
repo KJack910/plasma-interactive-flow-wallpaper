@@ -321,6 +321,7 @@ Item {
     property string cfg_nebulaPrimaryColor: wallpaperConfiguration ? String(wallpaperConfiguration.nebulaPrimaryColor ?? "#AD52FF") : "#AD52FF"
     property string cfg_nebulaSecondaryColor: wallpaperConfiguration ? String(wallpaperConfiguration.nebulaSecondaryColor ?? "#FF694D") : "#FF694D"
     property string cfg_nebulaLightningColor: wallpaperConfiguration ? String(wallpaperConfiguration.nebulaLightningColor ?? "#D1E6FF") : "#D1E6FF"
+    property double cfg_nebulaLightningRate: wallpaperConfiguration ? (wallpaperConfiguration.nebulaLightningRate ?? 1.0) : 1.0
     property int cfg_particleStyle: wallpaperConfiguration ? (wallpaperConfiguration.particleStyle ?? 0) : 0
     property double cfg_particleSize: wallpaperConfiguration ? (wallpaperConfiguration.particleSize ?? 0.0) : 0.0
     property bool cfg_particleMixedSizes: wallpaperConfiguration ? (wallpaperConfiguration.particleMixedSizes ?? false) : false
@@ -990,6 +991,18 @@ Item {
                 settingName: "nebulaSecondaryColor"
                 hexValue: root.nebulaValue("nebulaSecondaryColor")
                 onColorEdited: (name, value) => root.setNebulaColor(name, value)
+            }
+            RowLayout {
+                visible: root.cfg_nebulaParticleFog
+                Kirigami.FormData.label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Lightning frequency:")
+                Slider {
+                    id: nebulaLightningRateSlider
+                    Layout.preferredWidth: 260
+                    from: 0.0; to: 3.0; stepSize: 0.05
+                    value: root.cfg_nebulaLightningRate
+                    onMoved: { root.cfg_nebulaLightningRate = value; root.configurationChanged(); }
+                }
+                Label { text: nebulaLightningRateSlider.value.toFixed(2) + "×" }
             }
             ColorHexEditor {
                 visible: root.cfg_nebulaParticleFog

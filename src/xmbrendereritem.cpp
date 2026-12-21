@@ -1035,6 +1035,7 @@ public:
         m_nebulaPrimaryColor = src->m_nebulaPrimaryColor;
         m_nebulaSecondaryColor = src->m_nebulaSecondaryColor;
         m_nebulaLightningColor = src->m_nebulaLightningColor;
+        m_nebulaLightningRate = src->m_nebulaLightningRate;
         m_splineBackend = src->m_splineBackend;
         m_particleStyle = src->m_particleStyle;
         m_particleSize = src->m_particleSize;
@@ -2055,13 +2056,17 @@ private:
     QVector4D streamStrike(const NebulaStreams &streams,
                            bool enabled, QVector2D &origin) const
     {
-        constexpr double interval = 5.1;
-        const double time = m_waveTime + interval - 0.85;
-        const int cycle = int(std::floor(time / interval));
-        const float age = float(std::fmod(time, interval));
-        if (!enabled || age > 1.55f)
-            return QVector4D(0.0f, 0.0f, -1.0f, -1.0f);
+        const QVector4D inactive(0.0f, 0.0f, -1.0f, -1.0f);
+        const double elapsed = m_waveTime - 0.85;
+        if (!enabled || m_nebulaLightningRate <= 0.0 || elapsed < 0.0)
+            return inactive;
 
+        const double interval = 5.1 / m_nebulaLightningRate;
+        const float age = float(std::fmod(elapsed, interval));
+        if (age > 1.55f)
+            return inactive;
+
+        const int cycle = 1 + int(std::floor(elapsed / interval));
         const auto &profile = streams[cycle % streams.size()].profile;
         const float sequence = float(std::fmod(0.37 + cycle * 0.61803398875, 1.0));
         const float sourceU = 0.15f + 0.70f * sequence;
@@ -2216,6 +2221,7 @@ private:
     QString m_nebulaPrimaryColor = QStringLiteral("#AD52FF");
     QString m_nebulaSecondaryColor = QStringLiteral("#FF694D");
     QString m_nebulaLightningColor = QStringLiteral("#D1E6FF");
+    qreal m_nebulaLightningRate = 1.0;
     int m_splineBackend = 1;
     int m_particleStyle = 0;
     qreal m_particleSize = 0.0;
@@ -3097,6 +3103,18 @@ void XmbRendererItem::setNebulaLightningColor(const QString &value)
         return;
     m_nebulaLightningColor = color;
     emit nebulaLightningColorChanged();
+    update();
+}
+
+void XmbRendererItem::setNebulaLightningRate(qreal value)
+{
+    if (!std::isfinite(value))
+        return;
+    value = std::clamp<qreal>(value, 0.0, 3.0);
+    if (m_nebulaLightningRate == value)
+        return;
+    m_nebulaLightningRate = value;
+    emit nebulaLightningRateChanged();
     update();
 }
 

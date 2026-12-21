@@ -87,6 +87,7 @@ WallpaperItem {
         nebulaPrimaryColor: String(root.cfg.nebulaPrimaryColor ?? "#AD52FF")
         nebulaSecondaryColor: String(root.cfg.nebulaSecondaryColor ?? "#FF694D")
         nebulaLightningColor: String(root.cfg.nebulaLightningColor ?? "#D1E6FF")
+        nebulaLightningRate: Number(root.cfg.nebulaLightningRate ?? 1.0)
         splineBackend: Number(root.cfg.splineBackend ?? 1)
         pauseWhenHidden: Boolean(root.cfg.pauseWhenHidden ?? true)
         pauseWhenCovered: Boolean(root.cfg.pauseWhenHidden ?? true)
