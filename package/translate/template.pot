@@ -465,7 +465,11 @@ msgstr ""
 msgid "Secondary gas color:"
 msgstr ""
 
-#: package/contents/ui/config.qml:808
+#: package/contents/ui/config.qml:997
+msgid "Lightning frequency:"
+msgstr ""
+
+#: package/contents/ui/config.qml:1009
 msgid "Lightning color:"
 msgstr ""
 

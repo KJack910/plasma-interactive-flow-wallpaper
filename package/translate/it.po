@@ -606,7 +606,11 @@ msgstr "Colore principale del gas:"
 msgid "Secondary gas color:"
 msgstr "Colore secondario del gas:"
 
-#: package/contents/ui/config.qml:808
+#: package/contents/ui/config.qml:997
+msgid "Lightning frequency:"
+msgstr "Frequenza dei fulmini:"
+
+#: package/contents/ui/config.qml:1009
 msgid "Lightning color:"
 msgstr "Colore dei fulmini:"
 

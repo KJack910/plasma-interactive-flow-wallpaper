@@ -9,6 +9,7 @@
 #include "nebulashader.h"
 #include "outputvisibilitycontroller.h"
 #include "splinetexture.h"
+#include "splinetexturecache.h"
 #include "splinetexturegpu.h"
 #include "particlegeometry.h"
 #include "particleframepolicy.h"
@@ -80,6 +81,7 @@ namespace
     constexpr int kSplineTexH = XmbSpline::height;
     constexpr int kHashValueCount = 256;
     constexpr int kHashDigits = 16;
+    constexpr int kFlowGlyphCount = 81;
     constexpr int kHashGlyphSize = 48;
     constexpr int kHashStrands = 22;
     constexpr double kHashGlyphSpacing = 4.9; // Unzoomed desktop pixels.
@@ -100,7 +102,7 @@ namespace
 
     QImage makeHashGlyphAtlas()
     {
-        QImage mask(kHashGlyphSize, kHashGlyphSize * kHashDigits, QImage::Format_Grayscale8);
+        QImage mask(kHashGlyphSize, kHashGlyphSize * kFlowGlyphCount, QImage::Format_Grayscale8);
         mask.fill(0);
         QPainter painter(&mask);
         auto font = QFontDatabase::systemFont(QFontDatabase::FixedFont);
@@ -108,7 +110,7 @@ namespace
         font.setWeight(QFont::DemiBold);
         painter.setFont(font);
         painter.setPen(Qt::white);
-        const auto alphabet = QStringLiteral("0123456789ABCDEF");
+        const auto alphabet = QStringLiteral("0123456789ABCDEF") + QStringLiteral(".:-=+*#%@") + QStringLiteral("GHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz!?/|<>[]{}");
         for (int i = 0; i < alphabet.size(); ++i) {
             const QRect tile(0, i * kHashGlyphSize, kHashGlyphSize, kHashGlyphSize);
             painter.drawText(tile, Qt::AlignCenter, alphabet.mid(i, 1));
@@ -119,7 +121,7 @@ namespace
         // The range covers six pixels on either side of the outline.
         constexpr int range = 6;
         QImage atlas(mask.size(), QImage::Format_Grayscale8);
-        for (int glyph = 0; glyph < kHashDigits; ++glyph) {
+        for (int glyph = 0; glyph < kFlowGlyphCount; ++glyph) {
             const int top = glyph * kHashGlyphSize;
             for (int y = 0; y < kHashGlyphSize; ++y) {
                 auto *output = atlas.scanLine(top + y);
@@ -260,8 +262,6 @@ uniform vec2 uInteractionSign;
 uniform vec2 uFlow;
 uniform vec2 uViewport;
 uniform float uPointerStrength;
-uniform vec4 uSafeRect;
-uniform float uProtected;
 uniform float uWaveVariant;
 uniform float uWaveYOffset;
 uniform float uZoom;
@@ -274,6 +274,7 @@ uniform vec2 uReferenceSizePx;
 uniform int uRenderStyle;
 uniform int uParticleStyle;
 uniform bool uHashFlows;
+uniform int uAsciiMode;
 uniform int uHashLane;
 uniform int uHashStrands;
 uniform int uHashFirstColumn;
@@ -287,6 +288,7 @@ out float vDepth;
 out float vWakeGlow;
 out vec2 vHashPlane;
 flat out float vHashGlyph;
+flat out float vAsciiPulse;
 flat out mat3 vHashViewToLocal;
 flat out float vHashDepthScale;
 uniform int uStripBands;
@@ -335,6 +337,13 @@ void main() {
         int digit = column - block * shape.x;
         int value = ((block * 67 + strand * 43 + uHashLane * 131) % shape.y + shape.y) % shape.y;
         vHashGlyph = float(texelFetch(uHashValues, ivec2(digit, value), 0).r);
+        vAsciiPulse = 1.0;
+        if (uAsciiMode == 2 || uAsciiMode == 3) {
+            float tick = uAsciiMode == 2 ? floor(uTime * 0.8 + float(strand) * 0.37 + float(column) * 0.013) : 0.0;
+            float seed = fract(sin(float(column) * 12.9898 + float(strand) * 78.233 + tick * 3.17) * 43758.5453);
+            vHashGlyph = min(80.0, floor(seed * 81.0));
+            vAsciiPulse = pow(1.0 - fract(float(column) * 0.075 + float(strand) * 0.37 + uTime * 0.65), 2.0);
+        }
         strandPhase = float(strand) * 2.40 + float(uHashLane) * 0.79;
         float stagger = fract(sin(float(strand) * 78.233 + float(uHashLane) * 3.13) * 43758.5453);
         // Keep digit spacing even within the digest and leave a narrow gutter at its boundary.
@@ -391,47 +400,35 @@ void main() {
     p.y += uWaveYOffset;
 
     float renderYSign = (uRenderStyle == 1) ? -1.0 : 1.0;
-    float basePerspective = 1.0 / (1.0 + clamp(p.z, -1.1, 1.1) * 0.085);
-    // Interaction space restored exactly to the v1.0.5/v1.0.2 centered-zoom
-    // formulation. Dynamic zoom pivoting is applied only to final rendering.
-    // Interaction is evaluated in the unzoomed global scene. One global
-    // affine zoom transform is applied below; its offset is chosen from the
-    // monitor under the cursor on the GUI thread.
-    vec2 projectedBase = p.xy * basePerspective;
-    vec2 interactionBaseWorld = vec2(
-        uVirtualSizePx.x * 0.5 + projectedBase.x * uReferenceSizePx.x * 0.5,
-        uVirtualSizePx.y * 0.5 - renderYSign * projectedBase.y * uReferenceSizePx.y * 0.5);
-    vec2 screen = interactionBaseWorld * uZoom + uZoomOffsetPx;
-    // Qt reports the pointer from the top-left, while the FBO interaction
-    // surface is bottom-left based. Convert only the pointer position here.
-    vec2 pointerFramebuffer = uPointer;
-    vec2 offset = screen - pointerFramebuffer;
-    float radius = clamp(uReferenceSizePx.x * 0.09 * uInteractionRadius, 40.0, 320.0);
-    vec2 contactOffset = offset / vec2(1.25, 1.0);
-    float distanceToPointer = sqrt(dot(contactOffset, contactOffset));
-    float influence = exp(-dot(contactOffset, contactOffset) / (radius * radius))
-        * (1.0 - smoothstep(radius * 0.65, radius * 1.5, distanceToPointer));
-    vec2 outside = max(max(uSafeRect.xy - screen, screen - uSafeRect.zw), vec2(0.0));
-    float safeDistance = sqrt(dot(outside, outside));
-    float safeMask = mix(1.0, smoothstep(0.0, 80.0, safeDistance), uProtected);
-        float filamentPhase = uv.y * 24.0 + sin(phaseU * 7.5 - uTime * flowSpeed * 0.7) * 0.09;
+    float filamentPhase = uv.y * 24.0 + sin(phaseU * 7.5 - uTime * flowSpeed * 0.7) * 0.09;
     float filament = pow(0.5 + 0.5 * cos(filamentPhase * 6.28318530718), 4.0);
-    float filamentResponse = 0.92 + filament * 0.28;
-    vec2 stretch = (offset * 0.36 + uFlow * 0.04)
-        * influence * uPointerStrength * safeMask * filamentResponse;
-    float travel = sqrt(dot(stretch, stretch));
-    float guard = mix(1.0, min(1.0, safeDistance * 0.75 / max(travel, 0.001)), uProtected);
-    stretch *= guard;
+    if (uPointerStrength != 0.0) {
+        float basePerspective = 1.0 / (1.0 + clamp(p.z, -1.1, 1.1) * 0.085);
+        vec2 projectedBase = p.xy * basePerspective;
+        vec2 interactionBaseWorld = vec2(
+            uVirtualSizePx.x * 0.5 + projectedBase.x * uReferenceSizePx.x * 0.5,
+            uVirtualSizePx.y * 0.5 - renderYSign * projectedBase.y * uReferenceSizePx.y * 0.5);
+        vec2 screen = interactionBaseWorld * uZoom + uZoomOffsetPx;
+        vec2 offset = screen - uPointer;
+        float radius = clamp(uReferenceSizePx.x * 0.09 * uInteractionRadius, 40.0, 320.0);
+        vec2 contactOffset = offset / vec2(1.25, 1.0);
+        float distanceSquared = dot(contactOffset, contactOffset);
+        float outerRadius = radius * 1.5;
+        // Beyond the smoothstep endpoint the cursor has no effect on the wave.
+        if (distanceSquared < outerRadius * outerRadius) {
+            float influence = exp(-distanceSquared / (radius * radius))
+                * (1.0 - smoothstep(radius * 0.65, outerRadius, sqrt(distanceSquared)));
+            float filamentResponse = 0.92 + filament * 0.28;
+            vec2 stretch = (offset * 0.36 + uFlow * 0.04)
+                * influence * uPointerStrength * filamentResponse;
+            p.xy += vec2(stretch.x, -renderYSign * stretch.y) * uInteractionSign * 2.0
+                / (uReferenceSizePx * sqrt(clamp(uZoom, 0.40, 3.50)));
 
-    // Intentionally kept identical to v1.0.2/v1.0.5 mouse behavior.
-    // X already uses the screen-space direction. Y is also kept in the
-    // screen-space sign here: the previous negation mirrored vertical motion.
-    p.xy += vec2(stretch.x, -renderYSign * stretch.y) * uInteractionSign * 2.0
-        / (uReferenceSizePx * sqrt(clamp(uZoom, 0.40, 3.50)));
-
-    float depthPolarity = sin((filamentPhase + phaseU * 0.31) * 6.28318530718);
-    float gestureDepth = 0.045 + min(sqrt(dot(uFlow, uFlow)) / 42.0, 1.0) * 0.085;
-    p.z += depthPolarity * gestureDepth * influence * uPointerStrength * safeMask * guard;
+            float depthPolarity = sin((filamentPhase + phaseU * 0.31) * 6.28318530718);
+            float gestureDepth = 0.045 + min(sqrt(dot(uFlow, uFlow)) / 42.0, 1.0) * 0.085;
+            p.z += depthPolarity * gestureDepth * influence * uPointerStrength;
+        }
+    }
     float perspective = 1.0 / (1.0 + clamp(p.z, -1.2, 1.2) * 0.095);
     vWakeGlow = 0.0;
     if (uRibbonWakeEnabled) {
@@ -479,6 +476,10 @@ void main() {
     projectedBaseWorld.y += strikeDisplacement(projectedBaseWorld.x, uRibbonLane);
     vec2 projectedWorld = projectedBaseWorld * uZoom + uZoomOffsetPx;
     if (uHashFlows) {
+        if (uAsciiMode == 1) {
+            float density = clamp(0.12 + 0.45 * filament + 0.23 * smoothstep(0.0, 0.35, abs(p.y)) + 0.20 * vWakeGlow, 0.0, 0.999);
+            vHashGlyph = 16.0 + floor(density * 9.0);
+        }
         // Build a local 3D frame for each character. The quad only bounds the
         // rays that can intersect the rotating solid, in shared desktop space.
         float motion = uTime * flowSpeed * 3.2;
@@ -516,6 +517,7 @@ in vec2 vStrip;
 uniform int uStripSegments;
 in vec2 vHashPlane;
 flat in float vHashGlyph;
+flat in float vAsciiPulse;
 flat in mat3 vHashViewToLocal;
 flat in float vHashDepthScale;
 out vec4 oColor;
@@ -535,6 +537,7 @@ uniform vec3 uFlowUpperColor;
 uniform vec3 uFlowCenterColor;
 uniform vec3 uFlowLowerColor;
 uniform bool uHashFlows;
+uniform int uAsciiMode;
 uniform float uZoom;
 uniform sampler2DArray uHashAtlas;
 
@@ -629,6 +632,19 @@ void main() {
             + rotatedQ * vec3(0.621, -0.647, 1.703);
     }
     if (uHashFlows) {
+        if (uAsciiMode == 1 || uAsciiMode == 2) {
+            vec2 uv = vec2(vHashPlane.x, -vHashPlane.y) * 0.5 + 0.5;
+            if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) discard;
+            float sdf = texture(uHashAtlas, vec3(uv, vHashGlyph)).r;
+            float aa = max(fwidth(sdf), 0.015);
+            float coverage = 1.0 - smoothstep(0.5 - aa, 0.5 + aa, sdf);
+            if (coverage < 0.05) discard;
+            vec3 ink = clamp(paletteColor, 0.0, 1.0);
+            if (uAsciiMode == 2) ink = mix(ink * 0.28, mix(ink, vec3(0.85, 1.0, 0.9), 0.6), vAsciiPulse);
+            gl_FragDepth = gl_FragCoord.z;
+            oColor = vec4(ink * (1.0 + 0.2 * vWakeGlow), coverage * clamp(sqrt(opacity), 0.0, 1.0));
+            return;
+        }
         vec3 hit;
         float travel;
         if (!traceGlyph(hit, travel))
@@ -650,6 +666,7 @@ void main() {
         }
         vec3 lit = color * (0.42 + 0.77 * diffuse + 0.23 * rim + 0.18 * vWakeGlow);
         lit += mix(color, vec3(1.0), 0.45) * highlight * (uWaveColorPalette == 0 ? 0.16 : 0.46);
+        if (uAsciiMode == 3) lit = mix(lit, vec3(0.48, 0.85, 1.0), clamp(rim * 0.65 + highlight * 0.35, 0.0, 1.0));
         gl_FragDepth = clamp(gl_FragCoord.z + travel * vHashDepthScale, 0.0, 1.0);
         oColor = vec4(lit, clamp((0.94 - vDepth * 0.18) * sqrt(opacity), 0.18, 1.0));
         return;
@@ -693,8 +710,6 @@ uniform vec2 uInteractionSign;
 uniform vec2 uFlow;
 uniform vec2 uViewport;
 uniform float uPointerStrength;
-uniform vec4 uSafeRect;
-uniform float uProtected;
 uniform float uZoom;
 uniform vec2 uHorizontalDomain;
 uniform vec2 uZoomOffsetPx;
@@ -912,7 +927,7 @@ void main() {
     else if (volumetric)
         vAlpha *= aVisual.x;
     float renderYSign = (uRenderStyle == 1) ? -1.0 : 1.0;
-    if (!volumetric) {
+    if (!volumetric && uPointerStrength != 0.0) {
         // Preserve the original direct cursor deformation in Pseudo-2D.
         float basePerspective = 1.0 / (1.0 + clamp(p.z, -1.1, 1.1) * 0.085);
         vec2 projectedBase = p.xy * basePerspective;
@@ -923,24 +938,22 @@ void main() {
         vec2 offset = uPointer - screen;
         float radius = clamp(uReferenceSizePx.x * 0.07 * uInteractionRadius, 32.0, 260.0);
         vec2 contactOffset = offset / vec2(1.25, 1.0);
-        float distanceToPointer = sqrt(dot(contactOffset, contactOffset));
-        float influence = exp(-dot(contactOffset, contactOffset) / (radius * radius))
-            * (1.0 - smoothstep(radius * 0.65, radius * 1.5, distanceToPointer));
-        vec2 outside = max(max(uSafeRect.xy - screen, screen - uSafeRect.zw), vec2(0.0));
-        float safeDistance = sqrt(dot(outside, outside));
-        float safeMask = mix(1.0, smoothstep(0.0, 80.0, safeDistance), uProtected);
-        float particleResponse = (0.90 + aSeed.z * 0.20)
-            * (uParticleStyle == 1 ? 1.65 : (uParticleStyle == 2 ? 0.85 + aSeed.z * 0.95 : 0.75));
-        vec2 stretch = (offset * 0.38 + uFlow * 0.06)
-            * influence * uPointerStrength * safeMask * particleResponse;
-        float travel = sqrt(dot(stretch, stretch));
-        float guard = mix(1.0, min(1.0, safeDistance * 0.75 / max(travel, 0.001)), uProtected);
-        p.xy += vec2(stretch.x, -renderYSign * stretch.y) * uInteractionSign * 2.0
-            / (uReferenceSizePx * sqrt(clamp(uZoom, 0.40, 3.50))) * guard;
+        float distanceSquared = dot(contactOffset, contactOffset);
+        float outerRadius = radius * 1.5;
+        if (distanceSquared < outerRadius * outerRadius) {
+            float influence = exp(-distanceSquared / (radius * radius))
+                * (1.0 - smoothstep(radius * 0.65, outerRadius, sqrt(distanceSquared)));
+            float particleResponse = (0.90 + aSeed.z * 0.20)
+                * (uParticleStyle == 1 ? 1.65 : (uParticleStyle == 2 ? 0.85 + aSeed.z * 0.95 : 0.75));
+            vec2 stretch = (offset * 0.38 + uFlow * 0.06)
+                * influence * uPointerStrength * particleResponse;
+            p.xy += vec2(stretch.x, -renderYSign * stretch.y) * uInteractionSign * 2.0
+                / (uReferenceSizePx * sqrt(clamp(uZoom, 0.40, 3.50)));
 
-        float particleDepth = sin(aSeed.x * 47.0 + aSeed.y * 29.0);
-        float gestureDepth = 0.04 + min(sqrt(dot(uFlow, uFlow)) / 42.0, 1.0) * 0.08;
-        p.z += particleDepth * gestureDepth * influence * uPointerStrength * safeMask * guard;
+            float particleDepth = sin(aSeed.x * 47.0 + aSeed.y * 29.0);
+            float gestureDepth = 0.04 + min(sqrt(dot(uFlow, uFlow)) / 42.0, 1.0) * 0.08;
+            p.z += particleDepth * gestureDepth * influence * uPointerStrength;
+        }
     }
     float perspective = volumetric ? particlePerspective(p.z)
         : 1.0 / (1.0 + clamp(p.z, -1.2, 1.2) * 0.095);
@@ -1062,6 +1075,7 @@ public:
         m_meshResolution = src->meshResolution();
         m_particleCount = src->m_particleCount;
         m_waveTime = src->m_waveTime;
+        m_linkAcrossScreens = src->m_linkAcrossScreens;
         m_particleTime = src->m_particleTime;
         m_frozen = src->m_frozen;
         m_renderingPaused = src->m_renderingPaused;
@@ -1099,6 +1113,7 @@ public:
         m_interactionDirection = src->m_interactionDirection;
         m_renderStyle = src->m_renderStyle;
         m_hashFlows = src->m_hashFlows;
+        m_asciiMode = src->m_asciiMode;
         m_nebulaFlowEnabled = src->m_nebulaFlowEnabled;
         m_nebulaUpperFlowCount = src->m_nebulaUpperFlowCount;
         m_nebulaCenterFlowCount = src->m_nebulaCenterFlowCount;
@@ -1119,6 +1134,7 @@ public:
         m_nebulaPrimaryColor = src->m_nebulaPrimaryColor;
         m_nebulaSecondaryColor = src->m_nebulaSecondaryColor;
         m_nebulaLightningColor = src->m_nebulaLightningColor;
+        m_nebulaLightningRate = src->m_nebulaLightningRate;
         m_splineBackend = src->m_splineBackend;
         m_particleStyle = src->m_particleStyle;
         m_particleSize = src->m_particleSize;
@@ -1199,14 +1215,14 @@ public:
         m_streamStrike = streamStrike(streams, m_fogActive, m_nebulaStrikeOrigin);
         renderBackground();
         if (m_mainFlowEnabled || m_multiscreenDebug) {
-            updateSplineTexture();
-            const bool hashFlows = m_hashFlows && !m_multiscreenDebug;
+            const GLuint splineTexture = updateSplineTexture();
+            const bool hashFlows = (m_hashFlows || m_asciiMode != 0) && !m_multiscreenDebug;
             if (!hashFlows) {
                 ensureGrid();
                 updateGridVisibleRange();
             }
             // The FBO clips the shared source domain to the current output.
-            renderWave(hashFlows);
+            renderWave(hashFlows, splineTexture);
         } else {
             releaseEntropy();
         }
@@ -1278,7 +1294,6 @@ private:
         m_gl->glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 2 * sizeof(float), nullptr);
         m_gl->glBindVertexArray(0);
 
-        m_splineData.resize(kSplineTexW * kSplineTexH);
         m_gl->glGenTextures(1, &m_splineTex);
         m_gl->glBindTexture(GL_TEXTURE_2D, m_splineTex);
         m_gl->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
@@ -1382,6 +1397,7 @@ private:
             m_splineGpu->cleanup();
             m_splineGpu.reset();
         }
+        m_splineFrame.reset();
         if (m_splineTex)
             m_gl->glDeleteTextures(1, &m_splineTex);
         releaseEntropy();
@@ -1456,19 +1472,22 @@ private:
             return;
         const int compactColumns = last - first + 1;
         const auto vertices = XmbMesh::gridVertices(resX, m_grid.resolutionY, first, last);
-        const auto indices = XmbMesh::gridIndices(compactColumns, m_grid.resolutionY,
-                                                   0, compactColumns - 1);
         m_gl->glBindVertexArray(m_grid.vao);
         m_gl->glBindBuffer(GL_ARRAY_BUFFER, m_grid.vbo);
         m_gl->glBufferData(GL_ARRAY_BUFFER,
                            GLsizeiptr(vertices.size() * sizeof(float)),
                            vertices.data(), GL_DYNAMIC_DRAW);
-        m_gl->glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_grid.ibo);
-        m_gl->glBufferData(GL_ELEMENT_ARRAY_BUFFER,
-                           GLsizeiptr(indices.size() * sizeof(quint32)),
-                           indices.data(), GL_DYNAMIC_DRAW);
+        // The indices address the compact grid, regardless of where it is in the source.
+        if (m_grid.indexCount == 0 || compactColumns != m_grid.lastColumn - m_grid.firstColumn + 1) {
+            const auto indices = XmbMesh::gridIndices(compactColumns, m_grid.resolutionY,
+                                                       0, compactColumns - 1);
+            m_gl->glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_grid.ibo);
+            m_gl->glBufferData(GL_ELEMENT_ARRAY_BUFFER,
+                               GLsizeiptr(indices.size() * sizeof(quint32)),
+                               indices.data(), GL_DYNAMIC_DRAW);
+            m_grid.indexCount = GLsizei(indices.size());
+        }
         m_gl->glBindVertexArray(0);
-        m_grid.indexCount = GLsizei(indices.size());
         m_grid.firstColumn = first;
         m_grid.lastColumn = last;
     }
@@ -1552,27 +1571,41 @@ private:
         m_particleFrameDirty = true;
     }
 
-    void generateSplineTexture()
-    {
-        // Native procedural approximation of the v24 reverse spline source.
-        // The visible geometry continues to use the original v24 vertex shader;
-        // this texture supplies the low-frequency PS3-like carrier/detail field.
-        const float t = float(m_waveTime);
-        const float flow = t * 0.125f * float(m_waveSpeedMul);
-        XmbSpline::generate(flow, m_splineData.data());
-    }
-
-    void updateSplineTexture()
+    GLuint updateSplineTexture()
     {
         const float t = float(m_waveTime);
         const float flow = t * 0.125f * float(m_waveSpeedMul);
-        if (m_splineBackend == 1 && m_splineGpu && m_splineGpu->render(flow))
-            return;
-        generateSplineTexture();
-        m_gl->glBindTexture(GL_TEXTURE_2D, m_splineTex);
-        m_gl->glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-        m_gl->glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, kSplineTexW, kSplineTexH,
-                              GL_RED, GL_FLOAT, m_splineData.data());
+        const bool linked = m_linkAcrossScreens && !m_multiscreenDebug;
+        const bool gpu = m_splineBackend == 1 && m_splineGpu;
+        if (!m_splineFrame)
+            m_splineFrame = std::make_shared<XmbSpline::TextureFrame>();
+        if (!m_splineFrame->matches(m_context.data(), flow, gpu)) {
+            if (linked) {
+                if (const GLuint texture = XmbSpline::reusableTexture(m_context.data(), flow, gpu))
+                    return texture;
+            }
+            const bool renderedOnGpu = gpu && m_splineGpu->render(flow);
+            if (!renderedOnGpu) {
+                std::shared_ptr<const XmbSpline::Texture> shared;
+                if (linked) {
+                    shared = XmbSpline::sharedCpuTexture(flow);
+                } else {
+                    if (!m_localSplineData)
+                        m_localSplineData = std::make_unique<XmbSpline::Texture>();
+                    XmbSpline::generate(flow, m_localSplineData->data());
+                }
+                m_gl->glBindTexture(GL_TEXTURE_2D, m_splineTex);
+                m_gl->glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+                m_gl->glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, kSplineTexW, kSplineTexH,
+                                      GL_RED, GL_FLOAT, shared ? shared->data() : m_localSplineData->data());
+            }
+            *m_splineFrame = {m_context, m_splineTex, flow, renderedOnGpu, true};
+        }
+        if (linked)
+            XmbSpline::recentTextures()[m_splineFrame->gpu] = m_splineFrame;
+        else
+            m_splineFrame->valid = false;
+        return m_splineTex;
     }
 
     void ensureFogNoise()
@@ -1745,8 +1778,6 @@ private:
         m_waveProgram.setUniformValue("uInteractionRadius", float(m_interactionRadius));
         m_waveProgram.setUniformValue("uInteractionSign", interactionSign());
         m_waveProgram.setUniformValue("uRenderStyle", m_renderStyle);
-        m_waveProgram.setUniformValue("uSafeRect", QVector4D(0.f, 0.f, 0.f, 0.f));
-        m_waveProgram.setUniformValue("uProtected", 0.f);
         const auto domain = XmbMesh::sourceDomain();
         m_waveProgram.setUniformValue("uHorizontalDomain", QVector2D(float(domain.left), float(domain.right)));
         m_waveProgram.setUniformValue("uZoom", float(m_zoom));
@@ -1777,7 +1808,7 @@ private:
         m_gl->glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
         m_gl->glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
         m_gl->glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_R8, kHashGlyphSize, kHashGlyphSize,
-                           kHashDigits, 0, GL_RED, GL_UNSIGNED_BYTE, atlas.constBits());
+                           kFlowGlyphCount, 0, GL_RED, GL_UNSIGNED_BYTE, atlas.constBits());
 
         const auto values = makeHashValues();
         m_gl->glActiveTexture(GL_TEXTURE3);
@@ -1834,27 +1865,34 @@ private:
         return field.strands;
     }
 
-    void renderWave(bool hashFlows)
+    void renderWave(bool hashFlows, GLuint splineTexture)
     {
         m_gl->glEnable(GL_BLEND);
-        m_gl->glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        // Blend ribbons over the opaque background without reducing its alpha.
+        m_gl->glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
         m_waveProgram.bind();
         const int strands = bindEntropy();
         m_waveProgram.setUniformValue("uEntropyField", 4);
         m_waveProgram.setUniformValue("uEntropyStrands", strands);
         m_waveProgram.setUniformValue("uStripSegments", 0);
-        // One compact field per scene, not a per-vertex loop over particles.
-        const bool hasWake = m_particleSimulation == 1 && !m_multiscreenDebug && !m_particleFrame.sprites.empty();
+        const bool hasParticleReaction = m_particleSimulation == 1 && !m_multiscreenDebug
+            && !m_particleFrame.sprites.empty();
+        const auto &wake = m_particleFrame.wake;
+        const float maxWake = hasParticleReaction ? std::abs(*std::max_element(wake.begin(), wake.end(),
+            [](float a, float b) { return std::abs(a) < std::abs(b); })) : 0.0f;
+        const bool hasWake = maxWake > 0.0f;
+        const float calm = hasParticleReaction ? m_particleFrame.calm : 0.0f;
         m_waveProgram.setUniformValue("uRibbonWakeEnabled", hasWake);
-        m_waveProgram.setUniformValue("uReactionCalm", hasWake ? m_particleFrame.calm : 0.0f);
+        m_waveProgram.setUniformValue("uReactionCalm", calm);
         m_waveProgram.setUniformValue("uRibbonWake", 1);
         if (hasWake) {
             m_gl->glActiveTexture(GL_TEXTURE1);
             m_gl->glBindTexture(GL_TEXTURE_2D, m_ribbonWakeTex);
             m_gl->glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, XmbRibbon::columns, XmbRibbon::maxLanes,
-                                  GL_RED, GL_FLOAT, m_particleFrame.wake.data());
+                                  GL_RED, GL_FLOAT, wake.data());
         }
         m_waveProgram.setUniformValue("uHashFlows", hashFlows);
+        m_waveProgram.setUniformValue("uAsciiMode", m_asciiMode);
         m_waveProgram.setUniformValue("uHashAtlas", 2);
         m_waveProgram.setUniformValue("uHashValues", 3);
         int hashColumnCount = 0;
@@ -1882,12 +1920,16 @@ private:
             m_gl->glClearBufferfv(GL_DEPTH, 0, &clearDepth);
         }
         m_gl->glActiveTexture(GL_TEXTURE0);
-        m_gl->glBindTexture(GL_TEXTURE_2D, m_splineTex);
+        m_gl->glBindTexture(GL_TEXTURE_2D, splineTexture);
         m_waveProgram.setUniformValue("uSplineTex", 0);
         setCommonWaveUniforms();
         m_gl->glBindVertexArray(hashFlows ? m_bgVao : m_grid.vao);
 
         const auto counts = flowCounts();
+        const XmbMesh::WaveRowView rowView{m_zoom, m_zoomOffsetPx.y(), m_viewportOriginPx.y(),
+            m_viewportSizePx.height(), m_virtualSizePx.height(), m_referenceSizePx.height(),
+            m_referenceSizePx.width(), m_interactionRadius, m_pointerStrength, m_flow.y(), m_renderStyle == 1};
+        const int stripStride = XmbMesh::gridStripStride(m_grid.lastColumn - m_grid.firstColumn + 1);
         constexpr std::array baseOpacity{0.68f, 0.74f, 0.64f};
         int row = 0;
         for (int group = 0; group < int(counts.size()); ++group) {
@@ -1895,6 +1937,18 @@ private:
                 const auto lane = XmbRibbon::lane(group, i, counts[group], m_flowGroupOffset, m_flowSpacing);
                 if (strands && row == m_particleFrame.entropy.lanes)
                     m_waveProgram.setUniformValue("uEntropyStrands", 0);
+                // Detached strands can extend beyond the intact sheet's bounds.
+                const bool detached = strands && row < m_particleFrame.entropy.lanes;
+                if (!hashFlows && m_grid.indexCount == 0)
+                    continue;
+                XmbMesh::WaveStripRange strips;
+                if (!hashFlows && !detached) {
+                    const bool strike = m_streamStrike.z() >= 0.0f && row == int(m_streamStrike.w());
+                    strips = XmbMesh::visibleWaveStrips(m_grid.resolutionY, rowView, lane.offset,
+                                                        lane.variant, calm, maxWake, strike);
+                    if (strips.count == 0)
+                        continue;
+                }
                 m_waveProgram.setUniformValue("uRibbonLane", row);
                 m_waveProgram.setUniformValue("uWaveGroup", group);
                 m_waveProgram.setUniformValue("uTime", float(m_waveTime + lane.phase));
@@ -1904,7 +1958,7 @@ private:
                 if (hashFlows) {
                     m_waveProgram.setUniformValue("uHashLane", group * 4 + i);
                     m_gl->glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, hashColumnCount * kHashStrands);
-                } else if (strands && m_grid.indexCount > 0 && row < m_particleFrame.entropy.lanes) {
+                } else if (detached) {
                     const int segments = m_grid.lastColumn - m_grid.firstColumn;
                     const int bands = std::max(strands, m_grid.resolutionY - 1);
                     m_gl->glBindVertexArray(m_stripVao);
@@ -1914,7 +1968,9 @@ private:
                     m_waveProgram.setUniformValue("uStripSegments", 0);
                     m_gl->glBindVertexArray(m_grid.vao);
                 } else {
-                    m_gl->glDrawElements(GL_TRIANGLE_STRIP, m_grid.indexCount, GL_UNSIGNED_INT, nullptr);
+                    const auto byteOffset = std::size_t(strips.first * stripStride) * sizeof(quint32);
+                    m_gl->glDrawElements(GL_TRIANGLE_STRIP, strips.count * stripStride - 2,
+                                         GL_UNSIGNED_INT, reinterpret_cast<const void *>(byteOffset));
                 }
             }
         }
@@ -2081,8 +2137,6 @@ private:
         m_particleProgram.setUniformValue("uTrailIntensity", float(m_trailIntensity));
 
         m_particleProgram.setUniformValue("uTrailPass", 0);
-        m_particleProgram.setUniformValue("uSafeRect", QVector4D(0.f, 0.f, 0.f, 0.f));
-        m_particleProgram.setUniformValue("uProtected", 0.f);
         // The particle field shares the expanded global source domain with the
         // waves. At zoom-out, [0, 1] would shrink particle coverage to a centered
         // band; the framebuffer clips the shared domain to each physical output.
@@ -2097,9 +2151,9 @@ private:
         m_particleProgram.setUniformValue("uLowerCount", counts[2]);
         m_particleProgram.setUniformValue("uFlowGroupOffset", m_flowGroupOffset);
         m_particleProgram.setUniformValue("uFlowSpacing", m_flowSpacing);
-        const auto framebufferSize = framebufferObject()->size();
         m_particleProgram.setUniformValue("uViewportOriginPx", QVector2D(m_viewportOriginPx));
         m_particleProgram.setUniformValue("uViewportSizePx", QVector2D(m_viewportSizePx.width(), m_viewportSizePx.height()));
+        const auto framebufferSize = framebufferObject()->size();
         m_particleProgram.setUniformValue("uFramebufferSizePx", QVector2D(framebufferSize.width(), framebufferSize.height()));
         m_particleProgram.setUniformValue("uVirtualSizePx", QVector2D(m_virtualSizePx.width(), m_virtualSizePx.height()));
         m_particleProgram.setUniformValue("uReferenceSizePx", QVector2D(m_referenceSizePx.width(), m_referenceSizePx.height()));
@@ -2173,13 +2227,17 @@ private:
     QVector4D streamStrike(const NebulaStreams &streams,
                            bool enabled, QVector2D &origin) const
     {
-        constexpr double interval = 5.1;
-        const double time = m_waveTime + interval - 0.85;
-        const int cycle = int(std::floor(time / interval));
-        const float age = float(std::fmod(time, interval));
-        if (!enabled || age > 1.55f)
-            return QVector4D(0.0f, 0.0f, -1.0f, -1.0f);
+        const QVector4D inactive(0.0f, 0.0f, -1.0f, -1.0f);
+        const double elapsed = m_waveTime - 0.85;
+        if (!enabled || m_nebulaLightningRate <= 0.0 || elapsed < 0.0)
+            return inactive;
 
+        const double interval = 5.1 / m_nebulaLightningRate;
+        const float age = float(std::fmod(elapsed, interval));
+        if (age > 1.55f)
+            return inactive;
+
+        const int cycle = 1 + int(std::floor(elapsed / interval));
         const auto &profile = streams[cycle % streams.size()].profile;
         const float sequence = float(std::fmod(0.37 + cycle * 0.61803398875, 1.0));
         const float sourceU = 0.15f + 0.70f * sequence;
@@ -2261,7 +2319,8 @@ private:
     GLuint m_hashAtlas = 0;
     GLuint m_hashValues = 0;
     GpuGrid m_grid;
-    std::vector<float> m_splineData;
+    std::unique_ptr<XmbSpline::Texture> m_localSplineData;
+    std::shared_ptr<XmbSpline::TextureFrame> m_splineFrame;
     std::unique_ptr<XmbSpline::GpuGenerator> m_splineGpu;
 
     GLuint m_particleVao = 0;
@@ -2293,6 +2352,7 @@ private:
     int m_meshResolution = 180;
     int m_particleCount = 12000;
     qreal m_waveTime = 0.0;
+    bool m_linkAcrossScreens = false;
     qreal m_particleTime = 0.0;
     bool m_frozen = false;
     bool m_renderingPaused = false;
@@ -2317,6 +2377,7 @@ private:
     int m_lowerFlowCount = 1;
     int m_interactionDirection = 0;
     int m_renderStyle = 0;
+    int m_asciiMode = 0;
     bool m_hashFlows = false;
     bool m_nebulaFlowEnabled = false;
     int m_nebulaUpperFlowCount = 1;
@@ -2335,6 +2396,7 @@ private:
     QString m_nebulaPrimaryColor = QStringLiteral("#AD52FF");
     QString m_nebulaSecondaryColor = QStringLiteral("#FF694D");
     QString m_nebulaLightningColor = QStringLiteral("#D1E6FF");
+    qreal m_nebulaLightningRate = 1.0;
     int m_splineBackend = 1;
     int m_particleStyle = 0;
     qreal m_particleSize = 0.0;
@@ -3081,6 +3143,15 @@ void XmbRendererItem::setRenderStyle(int value)
     update();
 }
 
+void XmbRendererItem::setAsciiMode(int mode)
+{
+    mode = std::clamp(mode, 0, 3);
+    if (m_asciiMode == mode) return;
+    m_asciiMode = mode;
+    emit asciiModeChanged();
+    update();
+}
+
 void XmbRendererItem::setHashFlows(bool enabled)
 {
     if (m_hashFlows == enabled)
@@ -3253,6 +3324,18 @@ void XmbRendererItem::setNebulaLightningColor(const QString &value)
         return;
     m_nebulaLightningColor = color;
     emit nebulaLightningColorChanged();
+    update();
+}
+
+void XmbRendererItem::setNebulaLightningRate(qreal value)
+{
+    if (!std::isfinite(value))
+        return;
+    value = std::clamp<qreal>(value, 0.0, 3.0);
+    if (m_nebulaLightningRate == value)
+        return;
+    m_nebulaLightningRate = value;
+    emit nebulaLightningRateChanged();
     update();
 }
 

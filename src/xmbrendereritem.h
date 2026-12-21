@@ -43,6 +43,7 @@ class XmbRendererItem : public QQuickFramebufferObject
     Q_PROPERTY(bool mouseWheelEnabled READ mouseWheelEnabled WRITE setMouseWheelEnabled NOTIFY mouseWheelEnabledChanged)
     Q_PROPERTY(int interactionDirection READ interactionDirection WRITE setInteractionDirection NOTIFY interactionDirectionChanged)
     Q_PROPERTY(int renderStyle READ renderStyle WRITE setRenderStyle NOTIFY renderStyleChanged)
+    Q_PROPERTY(int asciiMode READ asciiMode WRITE setAsciiMode NOTIFY asciiModeChanged)
     Q_PROPERTY(bool hashFlows READ hashFlows WRITE setHashFlows NOTIFY hashFlowsChanged)
     Q_PROPERTY(bool nebulaFlowEnabled READ nebulaFlowEnabled WRITE setNebulaFlowEnabled NOTIFY nebulaFlowEnabledChanged)
     Q_PROPERTY(int nebulaUpperFlowCount READ nebulaUpperFlowCount WRITE setNebulaUpperFlowCount NOTIFY nebulaStreamsChanged)
@@ -60,6 +61,7 @@ class XmbRendererItem : public QQuickFramebufferObject
     Q_PROPERTY(QString nebulaPrimaryColor READ nebulaPrimaryColor WRITE setNebulaPrimaryColor NOTIFY nebulaPrimaryColorChanged)
     Q_PROPERTY(QString nebulaSecondaryColor READ nebulaSecondaryColor WRITE setNebulaSecondaryColor NOTIFY nebulaSecondaryColorChanged)
     Q_PROPERTY(QString nebulaLightningColor READ nebulaLightningColor WRITE setNebulaLightningColor NOTIFY nebulaLightningColorChanged)
+    Q_PROPERTY(qreal nebulaLightningRate READ nebulaLightningRate WRITE setNebulaLightningRate NOTIFY nebulaLightningRateChanged)
     Q_PROPERTY(int splineBackend READ splineBackend WRITE setSplineBackend NOTIFY splineBackendChanged)
     Q_PROPERTY(int particleStyle READ particleStyle WRITE setParticleStyle NOTIFY particleStyleChanged)
     Q_PROPERTY(qreal particleSize READ particleSize WRITE setParticleSize NOTIFY particleSizeChanged)
@@ -130,6 +132,8 @@ public:
     bool mouseWheelEnabled() const { return m_mouseWheelEnabled; }
     int interactionDirection() const { return m_interactionDirection; }
     int renderStyle() const { return m_renderStyle; }
+    int asciiMode() const { return m_asciiMode; }
+    void setAsciiMode(int mode);
     bool hashFlows() const { return m_hashFlows; }
     bool nebulaFlowEnabled() const { return m_nebulaFlowEnabled; }
     int nebulaUpperFlowCount() const { return m_nebulaUpperFlowCount; }
@@ -147,6 +151,7 @@ public:
     QString nebulaPrimaryColor() const { return m_nebulaPrimaryColor; }
     QString nebulaSecondaryColor() const { return m_nebulaSecondaryColor; }
     QString nebulaLightningColor() const { return m_nebulaLightningColor; }
+    qreal nebulaLightningRate() const { return m_nebulaLightningRate; }
     int splineBackend() const { return m_splineBackend; }
     int particleStyle() const { return m_particleStyle; }
     qreal particleSize() const { return m_particleSize; }
@@ -222,6 +227,7 @@ public:
     void setNebulaPrimaryColor(const QString &value);
     void setNebulaSecondaryColor(const QString &value);
     void setNebulaLightningColor(const QString &value);
+    void setNebulaLightningRate(qreal value);
     void setSplineBackend(int value);
     void setParticleStyle(int value);
     void setParticleSize(qreal value);
@@ -284,6 +290,7 @@ signals:
     void mouseWheelEnabledChanged();
     void interactionDirectionChanged();
     void renderStyleChanged();
+    void asciiModeChanged();
     void hashFlowsChanged();
     void nebulaFlowEnabledChanged();
     void nebulaStreamsChanged();
@@ -295,6 +302,7 @@ signals:
     void nebulaPrimaryColorChanged();
     void nebulaSecondaryColorChanged();
     void nebulaLightningColorChanged();
+    void nebulaLightningRateChanged();
     void splineBackendChanged();
     void particleStyleChanged();
     void particleSizeChanged();
@@ -377,6 +385,7 @@ private:
     bool m_mouseWheelEnabled = true;
     int m_interactionDirection = 0;
     int m_renderStyle = 0;
+    int m_asciiMode = 0;
     bool m_hashFlows = false;
     bool m_nebulaFlowEnabled = false;
     int m_nebulaUpperFlowCount = 1;
@@ -394,6 +403,7 @@ private:
     QString m_nebulaPrimaryColor = QStringLiteral("#AD52FF");
     QString m_nebulaSecondaryColor = QStringLiteral("#FF694D");
     QString m_nebulaLightningColor = QStringLiteral("#D1E6FF");
+    qreal m_nebulaLightningRate = 1.0;
     int m_splineBackend = 1;
     int m_particleStyle = 0;
     qreal m_particleSize = 0.0;

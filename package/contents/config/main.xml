@@ -98,6 +98,10 @@
       <label>Rendering structure: original or altered.</label>
       <default>0</default>
     </entry>
+    <entry name="asciiMode" type="Int">
+      <label>ASCII flow mode: off, density, matrix or holographic.</label>
+      <default>0</default>
+    </entry>
     <entry name="hashFlows" type="Bool">
       <label>Draw flows made of hexadecimal hash values.</label>
       <default>false</default>
@@ -174,6 +178,10 @@
     </entry>
     <entry name="nebulaLightningColor" type="String">
       <default>#D1E6FF</default>
+    </entry>
+    <entry name="nebulaLightningRate" type="Double">
+      <label>Lightning frequency multiplier for the nebula streams. Zero disables lightning.</label>
+      <min>0.0</min><max>3.0</max><default>1.0</default>
     </entry>
     <entry name="particleStyle" type="Int">
       <label>Legacy particle size profile.</label>

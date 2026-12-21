@@ -118,6 +118,25 @@ vec4 sampleStream(vec3 p, int stream) {
     return vec4(lit * density, density);
 }
 
+// Intersect the stirred ray with a conservative box around the curved stream.
+vec2 streamDepthRange(vec4 shape, vec2 center, float slopeY, vec2 axis, vec2 swing) {
+    // fogAxis oscillates by at most 0.118 in Y and 0.220 in Z.
+    // sampleStream's taper is at most 1 + 0.18 + 0.07.
+    vec2 radius = vec2(0.133 * 1.25, 0.255 * shape.x) * shape.z + 0.0001;
+    vec2 lower = max(vec2(-0.118, -0.220), axis - swing) - radius;
+    vec2 upper = min(vec2(0.118, 0.220), axis + swing) + radius;
+    float relativeY = center.y + shape.y;
+    if (abs(slopeY) <= 0.0001) {
+        // The entire stream lies within one unit of depth.
+        if (relativeY < lower.x - 0.0001 || relativeY > upper.x + 0.0001)
+            return vec2(1.0, -1.0);
+        return vec2(lower.y, upper.y);
+    }
+    vec2 yHits = (vec2(lower.x, upper.x) - relativeY) / slopeY;
+    return vec2(max(lower.y, min(yHits.x, yHits.y)),
+                min(upper.y, max(yHits.x, yHits.y)));
+}
+
 void main() {
     vec2 screen = uViewportOriginPx + vUvYDown * uViewportSizePx;
     float reference = max(uReferenceSizePx.y, 1.0);
@@ -154,6 +173,16 @@ void main() {
     // perspective ray. Colors and extinction mix where densities overlap.
     int candidates = 0;
     float thickness = 0.0;
+    vec2 occupiedDepth = vec2(1.0, -1.0);
+    // p.xy after stirring is center + slope * depth.
+    vec2 center = image - stirring;
+    vec2 slope = rayStep.xy - stirring * 0.5;
+    vec2 axis = fogAxis(center.x, vec4(0.0));
+    // Sum amplitude * frequency for each component of fogAxis to bound
+    // its change along X. Allow for float rounding of the animation phase.
+    vec2 maxSlope = abs(slope.x) * vec2(0.086 * 2.67 + 0.032 * 5.54,
+                                       0.160 * 2.43 + 0.060 * 4.85);
+    float phaseMargin = 0.00001 + (abs(uGasTime) + abs(center.x)) * 0.0000001;
     for (int stream = 0; stream < uStreamCount; ++stream) {
         vec4 shape = uStreamShape[stream];
         if (shape.w <= 0.0)
@@ -162,8 +191,15 @@ void main() {
         vec2 edges = image.y * (1.0 + camera * vec2(-limit, limit));
         float extent = 0.17 + shape.z * 0.24 + abs(stirring.y) * 1.6;
         if (min(edges.x, edges.y) + shape.y <= extent && max(edges.x, edges.y) + shape.y >= -extent) {
-            candidates |= 1 << stream;
+            // Keep the original step size and sample positions even when a
+            // stream passes the broad test but misses the tighter bounds.
             thickness = max(thickness, limit);
+            vec2 range = streamDepthRange(shape, center, slope.y, axis, maxSlope * limit + phaseMargin);
+            if (range.x <= range.y) {
+                candidates |= 1 << stream;
+                occupiedDepth.x = min(occupiedDepth.x, range.x);
+                occupiedDepth.y = max(occupiedDepth.y, range.y);
+            }
         }
     }
     if (candidates == 0) {
@@ -178,13 +214,33 @@ void main() {
     vec3 radiance = vec3(0.0);
     float transmission = 1.0;
     for (int i = 0; i < steps; ++i, depth += stepDepth) {
+        if (depth < occupiedDepth.x)
+            continue;
+        if (depth > occupiedDepth.y)
+            break;
         vec3 p = vec3(image, 0.0) + rayStep * depth;
         p.xy -= stirring * (1.0 + depth * 0.50);
         vec4 gas = vec4(0.0);
-        for (int stream = 0; stream < uStreamCount; ++stream) {
-            if ((candidates & (1 << stream)) != 0)
-                gas += sampleStream(p, stream);
-        }
+        // Keep all nine stream indices constant for uniform array lookups.
+        // Accumulate in the original order, skipping streams outside the ray.
+        if ((candidates & (1 << 0)) != 0)
+            gas += sampleStream(p, 0);
+        if ((candidates & (1 << 1)) != 0)
+            gas += sampleStream(p, 1);
+        if ((candidates & (1 << 2)) != 0)
+            gas += sampleStream(p, 2);
+        if ((candidates & (1 << 3)) != 0)
+            gas += sampleStream(p, 3);
+        if ((candidates & (1 << 4)) != 0)
+            gas += sampleStream(p, 4);
+        if ((candidates & (1 << 5)) != 0)
+            gas += sampleStream(p, 5);
+        if ((candidates & (1 << 6)) != 0)
+            gas += sampleStream(p, 6);
+        if ((candidates & (1 << 7)) != 0)
+            gas += sampleStream(p, 7);
+        if ((candidates & (1 << 8)) != 0)
+            gas += sampleStream(p, 8);
         if (gas.a > 0.0) {
             float segmentTransmission = exp(-gas.a * distancePerStep * openPath);
             radiance += transmission * (1.0 - segmentTransmission) * gas.rgb / gas.a;

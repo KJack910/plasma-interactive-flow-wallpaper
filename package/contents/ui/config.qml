@@ -278,6 +278,7 @@ Item {
     property int cfg_interactionDirection: wallpaperConfiguration ? (wallpaperConfiguration.interactionDirection ?? 0) : 0
     property int cfg_splineBackend: wallpaperConfiguration ? (wallpaperConfiguration.splineBackend ?? 1) : 1
     property int cfg_renderStyle: wallpaperConfiguration ? (wallpaperConfiguration.renderStyle ?? 0) : 0
+    property int cfg_asciiMode: wallpaperConfiguration ? (wallpaperConfiguration.asciiMode ?? 0) : 0
     property bool cfg_hashFlows: wallpaperConfiguration ? (wallpaperConfiguration.hashFlows ?? false) : false
     property bool cfg_mainFlowEnabled: wallpaperConfiguration ? (wallpaperConfiguration.mainFlowEnabled ?? true) : true
     property bool cfg_particlesEnabled: wallpaperConfiguration ? (wallpaperConfiguration.particlesEnabled ?? true) : true
@@ -321,6 +322,7 @@ Item {
     property string cfg_nebulaPrimaryColor: wallpaperConfiguration ? String(wallpaperConfiguration.nebulaPrimaryColor ?? "#AD52FF") : "#AD52FF"
     property string cfg_nebulaSecondaryColor: wallpaperConfiguration ? String(wallpaperConfiguration.nebulaSecondaryColor ?? "#FF694D") : "#FF694D"
     property string cfg_nebulaLightningColor: wallpaperConfiguration ? String(wallpaperConfiguration.nebulaLightningColor ?? "#D1E6FF") : "#D1E6FF"
+    property double cfg_nebulaLightningRate: wallpaperConfiguration ? (wallpaperConfiguration.nebulaLightningRate ?? 1.0) : 1.0
     property int cfg_particleStyle: wallpaperConfiguration ? (wallpaperConfiguration.particleStyle ?? 0) : 0
     property double cfg_particleSize: wallpaperConfiguration ? (wallpaperConfiguration.particleSize ?? 0.0) : 0.0
     property bool cfg_particleMixedSizes: wallpaperConfiguration ? (wallpaperConfiguration.particleMixedSizes ?? false) : false
@@ -888,12 +890,16 @@ Item {
                     i18nd("plasma_wallpaper_org.xmbflow.interactive", "Definitely too much (440 × 320)"),
                     i18nd("plasma_wallpaper_org.xmbflow.interactive", "The GPU is crying (560 × 384)"),
                     i18nd("plasma_wallpaper_org.xmbflow.interactive", "Cosmically irresponsible (720 × 480)"),
-                    i18nd("plasma_wallpaper_org.xmbflow.interactive", "Hash flows")
+                    i18nd("plasma_wallpaper_org.xmbflow.interactive", "Hash flows"),
+                    i18nd("plasma_wallpaper_org.xmbflow.interactive", "ASCII Density"),
+                    i18nd("plasma_wallpaper_org.xmbflow.interactive", "ASCII Matrix"),
+                    i18nd("plasma_wallpaper_org.xmbflow.interactive", "ASCII Holographic")
                 ]
-                currentIndex: root.cfg_hashFlows ? count - 1 : root.cfg_quality
+                currentIndex: root.cfg_asciiMode > 0 ? count - 4 + root.cfg_asciiMode : (root.cfg_hashFlows ? count - 4 : root.cfg_quality)
                 onActivated: index => {
-                    root.cfg_hashFlows = index === count - 1;
-                    if (!root.cfg_hashFlows)
+                    root.cfg_asciiMode = Math.max(0, index - (count - 4));
+                    root.cfg_hashFlows = index === count - 4;
+                    if (!root.cfg_hashFlows && root.cfg_asciiMode === 0)
                         root.cfg_quality = index;
                     root.configurationChanged();
                 }
@@ -1046,6 +1052,18 @@ Item {
                 settingName: "nebulaSecondaryColor"
                 hexValue: root.nebulaValue("nebulaSecondaryColor")
                 onColorEdited: (name, value) => root.setNebulaColor(name, value)
+            }
+            RowLayout {
+                visible: root.cfg_nebulaParticleFog
+                Kirigami.FormData.label: i18nd("plasma_wallpaper_org.xmbflow.interactive", "Lightning frequency:")
+                Slider {
+                    id: nebulaLightningRateSlider
+                    Layout.preferredWidth: 260
+                    from: 0.0; to: 3.0; stepSize: 0.05
+                    value: root.cfg_nebulaLightningRate
+                    onMoved: { root.cfg_nebulaLightningRate = value; root.configurationChanged(); }
+                }
+                Label { text: nebulaLightningRateSlider.value.toFixed(2) + "×" }
             }
             ColorHexEditor {
                 visible: root.cfg_nebulaParticleFog

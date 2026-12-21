@@ -9,6 +9,18 @@
 
 int main()
 {
+    // A row block must start on the same strip parity and omit the joins at
+    // the two ends. Compare the selected indices with a standalone subgrid.
+    constexpr int columns = 5, firstStrip = 16, strips = 32;
+    const auto full = XmbMesh::gridIndices(columns, 64, 0, columns - 1);
+    const auto subgrid = XmbMesh::gridIndices(columns, strips + 1, 0, columns - 1);
+    const int stride = XmbMesh::gridStripStride(columns);
+    if (strips * stride - 2 != int(subgrid.size()))
+        return 8;
+    for (std::size_t i = 0; i < subgrid.size(); ++i)
+        if (full[firstStrip * stride + i] != subgrid[i] + firstStrip * columns)
+            return 9;
+
     std::size_t checked = 0;
     for (int quality = 0; quality <= XmbQuality::maximum; ++quality)
     {

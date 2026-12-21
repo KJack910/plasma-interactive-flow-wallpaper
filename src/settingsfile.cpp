@@ -90,6 +90,8 @@ bool validValue(const QMetaProperty &property, const QJsonValue &value)
             return number >= -0.40 && number <= 0.40;
         if (name == "cfg_nebulaSpeed")
             return number >= 0.20 && number <= 2.0;
+        if (name == "cfg_nebulaLightningRate")
+            return number >= 0.0 && number <= 3.0;
         if (name == "cfg_nebulaGroupOffset")
             return number >= 0.12 && number <= 0.55;
         if (name == "cfg_nebulaFlowSpacing")

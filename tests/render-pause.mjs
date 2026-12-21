@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 const source = readFileSync(new URL("../src/xmbrendereritem.cpp", import.meta.url), "utf8");
 // A recovering lane must never draw a second surface below its strands.
 assert.doesNotMatch(source, /vStrip\.x\s*=\s*1\.0 - split/);
-assert.match(source, /glDrawArraysInstanced\(GL_TRIANGLE_STRIP, 2 \* m_grid\.firstColumn, 2 \* \(segments \+ 1\), bands\);[\s\S]*?} else \{\s*m_gl->glDrawElements/);
+assert.match(source, /glDrawArraysInstanced\(GL_TRIANGLE_STRIP, 2 \* m_grid\.firstColumn, 2 \* \(segments \+ 1\), bands\);[\s\S]*?} else \{\s*const auto byteOffset = [^;]+;\s*m_gl->glDrawElements/);
 for (const bands of [8, 24, 127, 219, 719]) {
     for (let strands = 8; strands <= Math.min(128, bands); ++strands) {
         let last = 0;
