@@ -99,6 +99,233 @@ resX 2054), 30,000 3D particles, 9 flows, 60 FPS and two linked outputs of
    comparable. At the same metric, the reduction in vertices and CPU work is
    included in this value.
 
+## Pointer deformation benchmark
+
+The wave and pseudo-2D particle vertex shaders now skip cursor deformation
+when pointer strength is zero or the vertex is outside the influence radius.
+
+The A/B benchmark drew the original and updated GLSL in the same 1280×720
+surfaceless EGL context using Mesa llvmpipe with four worker threads.
+It measured the wave and particle passes separately with nine ribbons
+(268×256 mesh samples per ribbon) and 30,000 pseudo-2D particles.
+Each value is the median of nine batches of 16 frames after warm-up.
+The benchmark alternated the order of the variants between batches and
+waited for rendering to finish at the end of each batch.
+
+| Pass | Cursor | Before (ms/frame) | After (ms/frame) | Change |
+|---|---|---:|---:|---:|
+| Waves | Strength zero | 124.93 | 117.22 | −6.2% |
+| Waves | Outside influence radius | 122.41 | 113.04 | −7.7% |
+| Waves | Moving across the scene | 114.91 | 109.89 | −4.4% |
+| Pseudo-2D particles | Strength zero | 3.577 | 3.468 | −3.0% |
+| Pseudo-2D particles | Outside influence radius | 3.565 | 3.494 | −2.0% |
+| Pseudo-2D particles | Moving across the scene | 3.568 | 3.472 | −2.7% |
+
+RGBA8 readbacks matched pixel for pixel in 36 comparisons per pass,
+covering both rendering styles, three cursor scenarios, three zoom levels
+(0.40×, 1× and 3.50×), and two animation frames. The timings apply to
+software rendering of these passes. Physical GPU time and Plasma FPS
+remain unmeasured.
+
+## Active trail compaction benchmark
+
+The renderer packs live 3D trail fragments with their emitter seeds before
+uploading them and skips the pass for empty frames or zero trail intensity.
+The ribbon blend preserves the opacity of the background so invisible trails
+can be skipped without affecting the framebuffer's opacity.
+
+The A/B benchmark used the particle shader in a 1280×720 surfaceless EGL
+context with four Mesa llvmpipe workers. Motion snapshots came from a
+30,000-particle simulation at default trail density. The active sequence
+sampled 30 frames with a moving cursor and 2× trail length. Both paths drew
+the same snapshots over an opaque background. Times include clearing that
+background, CPU packing where applicable, the upload and the draw. Each
+value is the median of 11 batches of 120 frames after warm-up, alternating
+the two paths and waiting for rendering at the end of each batch.
+
+| Scenario | Before (µs/frame) | After (µs/frame) | Uploaded bytes/frame before → after |
+|---|---:|---:|---:|
+| No live trails | 163.3 | 2.8 | 75,600 → 0 |
+| Live trails | 430.1 | 385.0 | 75,600 → 67,907 |
+| Live trails at zero intensity | 429.7 | 0.7 | 75,600 → 0 |
+
+With live trails, the mean draw fell from 2,700 to 1,886 instances per frame
+and the median time decreased by 10.5%. All 61 readbacks matched pixel for
+pixel. Each compact instance carries its seed, so if more than about 78%
+of slots are live the upload can be larger than with the old layout, even
+though it draws fewer instances. These are isolated software rendering
+measurements. Physical GPU time and Plasma FPS remain unmeasured.
+
+## Mesh index reuse benchmark
+
+The renderer reuses the element buffer when the compact mesh window moves
+without changing its column count. The vertex buffer still receives the
+coordinates of the new window. A change in mesh dimensions or a return from
+an empty visible range rebuilds the indices.
+
+The A/B benchmark ran both versions of the mesh update code in a surfaceless
+EGL context with Mesa llvmpipe. It used quality 5, a 4480×1080 virtual desktop
+and a 2560×1080 output with a 1920×1080 reference. Times are medians across 11
+batches after warm-up, alternating variant order. Each batch repeated its
+camera sequence eight times. The timings cover range selection, mesh
+generation and buffer uploads, with a finish at the end of each batch.
+
+| Camera sequence | Before (µs/frame) | After (µs/frame) | Index uploads per sequence |
+|---|---:|---:|---:|
+| 31 shifts at a constant 385 columns | 294.93 | 180.15 | 31 → 0 |
+| 240 frames of horizontal pan at 1× | 92.26 | 91.20 | 72 → 70 |
+| 240 frames of pan and zoom from 0.55× to 1.85× | 120.64 | 117.82 | 70 → 66 |
+
+Both versions matched the expected vertices, indices and draw counts in 522
+frames, including quality changes and empty ranges. The constant-width case
+eliminated about 30.5 MB of index uploads per sequence after the initial
+upload. The mixed sequences benefited less because most of their visible
+range changes also changed the column count. The benchmark excludes shader
+execution and presentation, so it does not measure Plasma FPS or physical
+GPU load.
+
+## Per-output 3D particle culling benchmark
+
+The renderer filters 3D sprites and active trail quads before uploading their
+data for each output. The filter projects the output limits back into the
+particle scene and pads them for the largest footprint at the current zoom
+and framebuffer scale. Packed sprites keep their original seed, motion and
+emitter flag, and the simulation still processes the entire scene.
+
+The A/B benchmark used 18 snapshots per scenario from the same 3D simulation
+with a moving cursor and 2× trail length. Both paths drew sprites and trails
+with the same shaders in a 1280×720 surfaceless EGL context using Mesa
+llvmpipe with four workers. Each time is the median of nine alternating
+batches of 40 frames after warm-up, including clearing, packing, uploads,
+drawing and a finish at the end of the batch. CPU packing was also timed
+separately over nine batches of 120 frames with reused storage.
+
+| Scene | Pass before → after (ms/frame) | CPU packing before → after (µs/frame) | Uploaded data before → after (kB/frame) |
+|---|---:|---:|---:|
+| Linked outputs at 1×, 30,000 particles, default trail density | 3.425 → 0.480 (−86.0%) | 4 → 106 | 905 → 59 |
+| Linked outputs at 1×, 60,000 particles, 2× trail density | 7.358 → 1.647 (−77.6%) | 19 → 612 | 1,941 → 165 |
+| Single output at 0.40×, 60,000 particles, 2× trail density | 9.197 → 6.886 (−25.1%) | 19 → 466 | 1,941 → 1,718 |
+
+The linked scenarios used a 960×720 logical output offset from the reference
+output in a 2240×920 scene. The single-output scene used the full 1280×720
+viewport. All 63 RGBA8 image comparisons matched, including extra checks at
+0.40×, 1× and 3.50×. The smaller gain at 0.40× reflects how many more
+elements are visible at that zoom. Each uploaded sprite now carries its seed,
+so very high visibility can increase sprite upload bytes. These measurements
+do not establish the FPS or power gain on a physical GPU under Plasma.
+
+## Empty ribbon wake benchmark
+
+The wave pass now skips the ribbon wake texture upload and shader lookups
+when the entire field is zero. Each such frame avoids one 12,336-byte
+upload per output that would have used the field. The reaction attenuation
+uniform continues to use the particle snapshot even when the wake is empty.
+
+The A/B benchmark used the wave shaders in a 960×540 surfaceless EGL context
+with four Mesa llvmpipe workers and nine ribbons of 268×192 samples each.
+The benchmark compared the old unconditional upload and sampling against the
+empty-field check, including the CPU scan. Each result is the median of seven
+batches of eight frames after warm-up, alternating variant order and
+waiting for rendering at the end of each batch.
+
+| Wake field | First run before → after (ms/frame) | Repeat before → after (ms/frame) |
+|---|---:|---:|
+| Empty | 86.74 → 85.15 (−1.8%) | 90.91 → 83.87 (−7.7%) |
+| Active | 87.55 → 87.61 | 91.67 → 88.30 |
+
+All 30 RGBA8 comparisons in each run matched, covering both render styles,
+three zooms, empty fields with and without reaction attenuation, and
+transitions between empty, mixed-sign and negative-only wakes. The active
+path performs the same upload and sampling in both variants. Variation in
+that control case limits the precision of the measured speedup. Physical
+GPU time, power and Plasma FPS remain unmeasured.
+
+## Nebula stream selection benchmark
+
+The nebula shader still computes a candidate mask per ray. Each integration
+step now uses a fixed-index conditional for each of the nine supported
+streams. A stream outside the mask is skipped, and accumulation keeps the
+original order and sample positions. Two prototypes using dynamic candidate
+indices produced the same images but ran slower on llvmpipe.
+
+The A/B benchmark used both versions of the integration shader with the same
+3D noise and synthetic stream profiles, Mesa llvmpipe with four workers, and
+a 960×540 logical scene. It matched the renderer's offscreen scale and
+RGBA16F format. Each timing is the median of seven alternating batches of
+six frames after warm-up, at maximum nebula detail and 1× zoom.
+
+| Streams | Spacing | Before (ms/frame) | After (ms/frame) | Change |
+|---|---:|---:|---:|---:|
+| 1 | — | 6.49 | 5.20 | −19.9% |
+| 3 | 0.055 | 19.83 | 16.74 | −15.6% |
+| 3 | 0.19 | 18.31 | 15.07 | −17.7% |
+| 9 | 0.055 | 30.45 | 26.76 | −12.1% |
+| 9 | 0.19 | 20.49 | 16.20 | −20.9% |
+
+All 54 RGBA16F readbacks matched exactly, covering both spacings, all three
+detail levels, zoom points at 0.40×, 1× and 3.50×, and interaction with the
+cursor and sweep. The timings cover the integration pass on software
+rendering. Physical GPU time, power and Plasma FPS remain unmeasured.
+
+## Vertical wave mesh clipping benchmark
+
+The wave pass now bounds each ribbon in vertical blocks of 16 strips.
+The bounds account for zoom, viewport origin, perspective, cursor
+deformation, wakes and strikes. The draw uses the visible interval in
+the existing element buffer, preserving the original vertices and strip
+winding. Hash flows use a separate glyph path.
+
+The A/B benchmark drew nine 268×192 ribbon meshes with the production wave
+shaders in a 960×540 surfaceless EGL context using Mesa llvmpipe with four
+workers. Both variants used the same buffers and uniforms. The baseline
+drew all rows. Results are medians of seven alternating batches of eight
+frames after warm-up, with rendering completed at the end of each batch.
+
+| Scene | Before (ms/frame) | After (ms/frame) | Indices submitted per frame |
+|---|---:|---:|---:|
+| Centered output, 1× | 49.22 | 45.02 (−8.5%) | 924,804 → 719,292 |
+| Staggered output with vertical pan, 3.50× | 23.97 | 13.72 (−42.7%) | 924,804 → 411,024 |
+| Staggered output with vertical pan, wake and strike, 3.50× | 26.92 | 15.85 (−41.1%) | 924,804 → 454,062 |
+
+All 36 RGBA8 comparisons were identical, including partial-ribbon draws,
+both render styles, two animation frames and zooms of 0.40×, 1× and 3.50×.
+The test suite also checks that a partial draw addresses the same triangles
+as a standalone subgrid. These timings apply to the wave pass on software
+rendering. Physical GPU time, power and Plasma FPS remain unmeasured.
+
+## Spline reuse benchmark
+
+Linked outputs can reuse a finished spline texture when they request the
+same shader phase and backend on the same OpenGL context. This uses the same
+command stream without a fence. For the CPU backend, linked outputs can also
+share the generated texels across contexts. Each separate context still
+uploads its own texture. The cache uses exact phase equality and does not
+change the animation clock.
+
+The A/B harness updated two textures per frame with the production CPU
+generator or GPU shader on Mesa llvmpipe with four workers. It timed only
+the spline stage, including any CPU cache lookup or upload, with rendering
+completed at the end of each batch. Each result is the median of nine
+alternating batches of 20 frame pairs after warm-up. Different context
+identities were modeled with distinct cache keys in one surfaceless EGL
+context; the harness did not measure cross-context GL scheduling.
+
+| Backend | Requests | Before (ms/pair) | After (ms/pair) |
+|---|---|---:|---:|
+| CPU | Same phase and context | 3.533 | 1.767 |
+| CPU | Different phases | 3.535 | 3.535 |
+| CPU | Same phase, different context keys | 3.535 | 1.778 |
+| GPU | Same phase and context | 0.345 | 0.150 |
+| GPU | Different phases | 0.327 | 0.326 |
+| GPU | Same phase, different context keys | 0.342 | 0.338 |
+
+With matching requests in one context, each batch generated 20 textures
+instead of 40. All 64 R32F comparisons matched. The harness also checked
+phase and context misses, owner expiration and concurrent CPU consumers.
+The savings depend on how often Plasma outputs request the same phase in a
+compatible context. That rate, physical GPU time and Plasma FPS remain
+unmeasured.
+
 ## References
 
 - [QQuickFramebufferObject](https://doc.qt.io/qt-6/qquickframebufferobject.html)
