@@ -1,5 +1,59 @@
 # OpenGL/Vulkan performance assessment — September 16, 2026
 
+## December 21, 2026 — Skipping empty space in the nebula pass
+
+The renderer intersects each view ray with conservative bounds on the gas
+streams before sampling them. The bounds include the motion of the curved
+centerline, the maximum stream width and depth, and displacement from the
+pointer and critical sweep. The original sampling grid is retained so that
+skipping empty space does not shift samples inside the gas.
+
+Measured on a **Radeon RX 7800 XT**, Mesa 26.3.2, using OpenGL
+`GL_TIME_ELAPSED`. The baseline was the working renderer immediately before
+the shader change, including the lightning frequency setting. Both variants
+rendered offscreen with identical inputs.
+
+| Scene | Before (ms/frame) | After (ms/frame) | GPU time saved |
+|---|---:|---:|---:|
+| Complete 1920×1080 frame, saved profile | 0.4734 | 0.4207 | 11.1% |
+| Complete frame, second run | 0.4686 | 0.4159 | 11.2% |
+| Nebula pass, 2 separated streams, 0.40× | 0.1426 | 0.0974 | 31.7% |
+| Nebula pass, 3 streams, spacing 0.055, 1× | 0.2996 | 0.1323 | 55.8% |
+| Nebula pass, 9 streams, spacing 0.19, 1× | 0.2328 | 0.1059 | 54.5% |
+
+The full-frame test exercised the production renderer on a single output
+with quality 1, six ribbons, 60,000 volumetric particles, two high-detail
+nebula streams and centered 0.40× zoom. A shared simulation supplied both
+variants with identical frames. Each figure is the median of 15 batches of
+16 frames after warm-up, alternating draw order. All 17 final RGBA8 images
+sampled in each run matched byte for byte. Timings cover renderer commands
+and exclude the Plasma compositor and CPU particle simulation.
+
+In a separate paced test, both versions sustained 120 FPS. Eight eight-second
+blocks ran in A/B/B/A/B/A/A/B order. After two seconds of warm-up per block,
+the board power sensor was sampled once per second. Average board power was
+33.5 W before and 33.8 W after, with block averages of 31.2–38.0 W and
+30.2–40.7 W respectively. The desktop remained active. This test did not
+establish a reduction in whole-board power.
+
+The standalone nebula benchmark also compares RGBA16F buffers for 1, 2, 3
+and 9 streams across three detail levels, three zoom levels, interaction
+and two animation times. Across 144 images, 62 channel values differed,
+with a maximum absolute difference of 0.000245. Its timings use the median
+of 13 alternating batches of 32 draws after warm-up.
+
+To repeat the shader comparison from the repository root on Linux with Mesa,
+EGL and OpenGL development headers:
+
+```bash
+git show 74fb02b:src/nebulashader.h > /tmp/nebula-before.h
+c++ -O2 -std=c++20 benchmarks/nebula-gpu.cpp -lEGL -lGL -o /tmp/nebula-gpu
+/tmp/nebula-gpu /tmp/nebula-before.h src/nebulashader.h
+```
+
+The benchmark prints the selected renderer. On a multi-GPU Mesa system,
+`DRI_PRIME` can select the card by PCI address.
+
 ## December 21, 2026 — Radeon RX 7800 XT retest
 
 After this retest, the per-output 3D particle filter and live-trail
