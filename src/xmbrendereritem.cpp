@@ -299,9 +299,9 @@ void main() {
         vHashGlyph = float(texelFetch(uHashValues, ivec2(digit, value), 0).r);
         vAsciiPulse = 1.0;
         if (uAsciiMode == 2 || uAsciiMode == 3) {
-            float tick = uAsciiMode == 2 ? floor(uTime * 2.0 + float(strand) * 0.37) : 0.0;
+            float tick = uAsciiMode == 2 ? floor(uTime * 0.8 + float(strand) * 0.37 + float(column) * 0.013) : 0.0;
             float seed = fract(sin(float(column) * 12.9898 + float(strand) * 78.233 + tick * 3.17) * 43758.5453);
-            vHashGlyph = 16.0 + floor(seed * float(65));
+            vHashGlyph = min(80.0, floor(seed * 81.0));
             vAsciiPulse = pow(1.0 - fract(float(column) * 0.075 + float(strand) * 0.37 + uTime * 0.65), 2.0);
         }
         strandPhase = float(strand) * 2.40 + float(uHashLane) * 0.79;
@@ -421,7 +421,7 @@ void main() {
     vec2 projectedWorld = projectedBaseWorld * uZoom + uZoomOffsetPx;
     if (uHashFlows) {
         if (uAsciiMode == 1) {
-            float density = clamp(0.5 + 0.35 * sin(p.y * 8.0 + p.z * 2.0), 0.0, 0.999);
+            float density = clamp(0.12 + 0.45 * filament + 0.23 * smoothstep(0.0, 0.35, abs(p.y)) + 0.20 * vWakeGlow, 0.0, 0.999);
             vHashGlyph = 16.0 + floor(density * 9.0);
         }
         // Build a local 3D frame for each character. The quad only bounds the
