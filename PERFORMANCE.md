@@ -1,5 +1,84 @@
 # OpenGL/Vulkan performance assessment — September 16, 2026
 
+## December 21, 2026 — Radeon RX 7800 XT retest
+
+After this retest, the per-output 3D particle filter and live-trail
+compaction were removed. Their measurements below describe the previous
+implementation and remain here as historical comparisons.
+
+The optimization comparisons below were repeated on **AMD Radeon RX 7800 XT**,
+Mesa 26.3.2 and the radeonsi OpenGL driver. The existing isolated EGL
+benchmarks selected the discrete GPU using `DRI_PRIME=1`. The active Plasma
+wallpaper continued running during the tests, so system load and GPU clocks
+could vary. The benchmark scenes are those described in the individual
+sections below; they do not all reproduce the user's current wallpaper preset.
+
+Except for the separately identified GL timer query results, the numbers
+below are elapsed CPU wall time for submitting batches and waiting for
+completion, including any CPU processing and synchronization in each harness.
+They are **not isolated GPU execution times**, GPU utilization percentages,
+power consumption or end-to-end Plasma FPS. Median and range data from the
+small test batches indicate that small differences can be noise.
+
+| Optimization and scenario | Before | After | Unit and interpretation |
+|---|---:|---:|---|
+| Cursor interaction, waves, no pointer influence | 0.264 | 0.272 | ms/frame, elapsed; no confirmed improvement |
+| Cursor interaction, waves, pointer outside radius | 0.227 | 0.270 | ms/frame, elapsed; slower in this sample |
+| Cursor interaction, waves, pointer moving | 0.250 | 0.249 | ms/frame, elapsed |
+| Cursor interaction, pseudo-2D particles, pointer moving | 15.04 | 15.43 | µs/frame, elapsed; no confirmed improvement |
+| Trail compaction, no live trails | 12.29 | 6.23 | µs/frame, elapsed |
+| Trail compaction, live trails | 18.04 | 23.72 | µs/frame, elapsed; CPU packing costs more in this case |
+| Trail compaction, zero intensity | 17.85 | 3.47 | µs/frame, elapsed |
+| Reuse mesh indices, constant-width shifts | 368.1 | 221.1 | µs/frame, elapsed mesh update |
+| Reuse mesh indices, horizontal pan | 108.84 | 109.34 | µs/frame, elapsed mesh update; no confirmed change |
+| Reuse mesh indices, pan and zoom | 122.90 | 120.90 | µs/frame, elapsed mesh update |
+| Empty wake, empty texture | 0.230 | 0.212 | ms/frame, elapsed wave pass; ranges overlap |
+| Empty wake, active texture control | 0.172 | 0.177 | ms/frame, elapsed wave pass; ranges overlap |
+| Nebula, 1 stream | 0.0493 | 0.0489 | ms/frame, elapsed integration pass |
+| Nebula, 3 streams, spacing 0.055 | 0.1351 | 0.1377 | ms/frame, elapsed integration pass |
+| Nebula, 3 streams, spacing 0.19 | 0.0897 | 0.0869 | ms/frame, elapsed integration pass |
+| Nebula, 9 streams, spacing 0.055 | 0.1381 | 0.1451 | ms/frame, elapsed integration pass |
+| Nebula, 9 streams, spacing 0.19 | 0.0867 | 0.0851 | ms/frame, elapsed integration pass |
+| Vertical clipping, centered 1× | 0.1494 | 0.1331 | ms/frame, elapsed wave pass |
+| Vertical clipping, staggered 3.5× | 0.0956 | 0.0585 | ms/frame, elapsed wave pass |
+| Vertical clipping, staggered 3.5× with wake and strike | 0.1097 | 0.0759 | ms/frame, elapsed wave pass |
+| Spline reuse, GPU path, same phase/context | 0.01024 | 0.00344 | ms/pair, elapsed spline stage |
+| Spline reuse, GPU path, different phases | 0.01084 | 0.01084 | ms/pair, elapsed spline stage |
+| Spline reuse, CPU path, same phase/context | 3.591 | 1.810 | ms/pair, elapsed CPU generation and upload |
+
+For the 3D particle viewport filter, an additional `GL_TIME_ELAPSED` query
+surrounded batches of 40 complete particle passes. The query includes any
+gaps while the GPU waits for the CPU to submit work, so it is an elapsed GPU
+timeline rather than an exclusive hardware utilization counter.
+
+| Particle scenario | GPU query before → after (µs/frame) | Whole pass before → after (µs/frame) | CPU packing before → after (µs/frame) |
+|---|---:|---:|---:|
+| 30,000, linked test scene at 1× | 42.27 → 12.96 | 83.52 → 133.13 | 4.33 → 100.83 |
+| 60,000, linked test scene at 1× | 78.63 → 19.48 | 172.02 → 721.54 | 19.67 → 606.33 |
+| 60,000, single output at 0.40× | 93.71 → 88.96 | 189.32 → 633.15 | 19.99 → 468.36 |
+
+The last row resembles the configured particle count and zoom but remains a
+synthetic 1280×720 scene, not a measurement of both actual Plasma outputs.
+It shows why less submitted GPU work can coexist with more total frame time.
+
+Correctness comparisons on the Radeon matched in the particle culling
+(63 images), trails (61), vertical clipping (36), empty-wake (30), mesh
+buffers (522 states) and spline (64 R32F readbacks) harnesses. The nebula
+comparison had 30 differing RGBA16F channel values across 54 images, with
+maximum absolute difference 0.000244141. The cursor benchmark recorded 12
+wave pixels with maximum 8-bit channel difference 1 and two pseudo-2D
+particle pixels with maximum channel difference 255. The latter requires
+investigation before calling that optimization visually equivalent on this
+driver. A second run reproduced the same differing pixel counts and showed
+overlapping timing ranges for the cursor scenarios. These checks cover only
+their listed scenarios.
+
+The old mesh-deduplication and CPU-spline-hash optimizations described in
+the historical September section were not isolated in this retest. Their
+original before/after renderer harness and matching real-GPU results have
+not been reconstructed. The older tables remain historical software or
+CPU measurements and must not be interpreted as RX 7800 XT GPU savings.
+
 ## System and measured load
 
 - Plasma on two monitors, 4480×1080 virtual surface; Qt 6.11.2.
