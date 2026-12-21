@@ -21,7 +21,7 @@ struct ParticleData
 {
     // Four floats per vertex: seed.xyz, emitter flag.
     std::vector<float> spriteVertices;
-    std::vector<float> fragmentVertices;
+    std::vector<float> trailSeeds; // Three floats per emitter.
     int trailCount = 0;
 };
 
@@ -45,7 +45,7 @@ inline ParticleData build(int particleCount, bool volumetric, double density)
 
     ParticleData data;
     data.spriteVertices.reserve(std::size_t(count) * 4u);
-    data.fragmentVertices.reserve(std::size_t(trailCount) * fragmentSlots * 4u);
+    data.trailSeeds.reserve(std::size_t(trailCount) * 3u);
     data.trailCount = trailCount;
 
     QRandomGenerator rng(0x584D4236u);
@@ -59,8 +59,7 @@ inline ParticleData build(int particleCount, bool volumetric, double density)
         data.spriteVertices.insert(data.spriteVertices.end(),
                                    {a, b, c, hasTrail ? 1.0f : 0.0f});
         if (hasTrail)
-            for (int slot = 0; slot < fragmentSlots; ++slot)
-                data.fragmentVertices.insert(data.fragmentVertices.end(), {a, b, c, 1.0f});
+            data.trailSeeds.insert(data.trailSeeds.end(), {a, b, c});
     }
     return data;
 }

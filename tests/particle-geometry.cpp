@@ -7,25 +7,24 @@
 
 int main()
 {
-    constexpr int slots = XmbParticles::fragmentSlots;
     const auto standard = XmbParticles::build(12000, false, 1.0);
     assert(standard.spriteVertices.size() == 12000u * 4u);
-    assert(standard.fragmentVertices.empty());
+    assert(standard.trailSeeds.empty());
     assert(standard.trailCount == 0);
 
     const auto volumetric = XmbParticles::build(12000, true, 1.0);
     assert(volumetric.spriteVertices.size() == 12000u * 4u);
     assert(volumetric.trailCount == 60);
-    assert(volumetric.fragmentVertices.size() == 60u * slots * 4u);
+    assert(volumetric.trailSeeds.size() == 60u * 3u);
 
     const auto full = XmbParticles::build(60000, true, 2.0);
     assert(full.spriteVertices.size() == 60000u * 4u);
     assert(full.trailCount == 600);
-    assert(full.fragmentVertices.size() == 600u * slots * 4u);
+    assert(full.trailSeeds.size() == 600u * 3u);
 
     // Preserve the original deterministic seeds and emitter ordering.
     std::vector<float> expectedSprites;
-    std::vector<float> expectedFragments;
+    std::vector<float> expectedTrailSeeds;
     QRandomGenerator referenceRng(0x584D4236u);
     for (int i = 0; i < 12000; ++i) {
         const float a = float(referenceRng.generateDouble());
@@ -33,13 +32,11 @@ int main()
         const float c = std::pow(float(referenceRng.generateDouble()), 8.f) + 0.1f;
         const bool hasTrail = (i % 200 == 0);
         expectedSprites.insert(expectedSprites.end(), {a, b, c, hasTrail ? 1.0f : 0.0f});
-        if (!hasTrail)
-            continue;
-        for (int slot = 0; slot < slots; ++slot)
-            expectedFragments.insert(expectedFragments.end(), {a, b, c, 1.0f});
+        if (hasTrail)
+            expectedTrailSeeds.insert(expectedTrailSeeds.end(), {a, b, c});
     }
     assert(volumetric.spriteVertices == expectedSprites);
-    assert(volumetric.fragmentVertices == expectedFragments);
+    assert(volumetric.trailSeeds == expectedTrailSeeds);
 
     const auto sparse = XmbParticles::build(12000, true, 0.25);
     const auto dense = XmbParticles::build(12000, true, 2.0);

@@ -1,6 +1,7 @@
 #include "particlemotion.h"
 #include "particlegeometry.h"
 #include "particleframepolicy.h"
+#include "particletrail.h"
 
 #include <algorithm>
 #include <cmath>
@@ -953,7 +954,83 @@ void checkParticleFrameFallbackPolicy()
           "a complete but invalidated old snapshot cannot be rendered as current");
 }
 
+void checkTrailPacking()
+{
+    using namespace XmbParticles;
+    std::vector<MotionVertex> fragments(fragmentSlots * 2);
+    for (auto &fragment : fragments)
+        fragment.alpha = 0.0f;
+    fragments[1] = {{{1.0f, 2.0f, 3.0f}, 0.0f}, 0.3f, 0.9f, 1.0f};
+    fragments[fragmentSlots + 2] = {{{4.0f, 5.0f, 6.0f}, 0.0f}, 0.7f, 0.8f, 2.0f};
+    fragments[fragmentSlots + 3] = {{{50.0f, 5.0f, 6.0f}, 0.0f}, 0.7f, 0.8f, 2.0f};
 
+    const std::vector<float> seeds{0.1f, 0.2f, 0.3f, 0.4f, 0.5f, 0.6f};
+    std::vector<TrailVertex> packed;
+    const ParticleBounds bounds{-10.0f, 10.0f, -10.0f, 10.0f};
+    packTrails(fragments, seeds, bounds, packed);
+    check(packed.size() == 2, "only live trail slots in range are packed");
+    check(packed[0].seed == QVector3D(0.1f, 0.2f, 0.3f) &&
+              packed[1].seed == QVector3D(0.4f, 0.5f, 0.6f),
+          "compaction keeps emitter seeds and draw order across empty slots");
+    const auto &last = fragments[fragmentSlots + 2];
+    check(packed[1].position == last.pose.position && packed[1].alpha == last.alpha &&
+              packed[1].size == last.size && packed[1].lane == last.lane,
+          "compaction preserves trail motion and appearance");
+
+    fragments[1].alpha = 0.0f;
+    fragments[fragmentSlots + 2].alpha = 0.0f;
+    packTrails(fragments, seeds, bounds, packed);
+    check(packed.empty(), "expired trails are removed from the reused buffer");
+}
+
+void checkParticleViewportCulling()
+{
+    using namespace XmbParticles;
+    const QSize framebuffer{3200, 1800};
+    const QPointF origin{1920, 360};
+    const QSizeF viewport{2560, 1440};
+    const QSizeF scene{4480, 1800};
+    const QSizeF reference{1920, 1080};
+    const QVector2D offset{300, -230};
+    for (float zoom : {0.4f, 1.0f, 3.5f}) {
+        for (bool mirrored : {false, true}) {
+            const ParticleView view{scene, reference, viewport, origin, offset, zoom, mirrored};
+            const auto sprites = view.spriteBounds(framebuffer, {3.0f, 8.0f, 12.0f}, 3, 0);
+            const auto trails = view.trailBounds(framebuffer, {3.0f, 8.0f, 12.0f}, 3);
+            for (float z : {-1.6f, 0.0f, 1.6f}) {
+                const double scale = zoom * particlePerspective(z);
+                const auto positionAt = [&](double x, double y) {
+                    return QVector3D(
+                        float((x - offset.x() - scene.width() * 0.5 * zoom) / (reference.width() * 0.5 * scale)),
+                        (mirrored ? 1.f : -1.f) *
+                            float((y - offset.y() - scene.height() * 0.5 * zoom) / (reference.height() * 0.5 * scale)),
+                        z);
+                };
+                const double left = origin.x(), right = left + viewport.width();
+                const double top = origin.y(), bottom = top + viewport.height();
+                check(sprites.contains(positionAt(left, top)) && sprites.contains(positionAt(right, bottom)),
+                      "sprite centers on output edges survive projection and rounding");
+                check(sprites.contains(positionAt(left - 3.0, top)) && sprites.contains(positionAt(right, bottom + 3.0)),
+                      "sprite footprints near both output edges are retained");
+                check(!sprites.contains(positionAt(left - 200.0, top)) && !sprites.contains(positionAt(right, bottom + 200.0)),
+                      "distant sprites are culled");
+                check(trails.contains(positionAt(left - 3.0, top)) && trails.contains(positionAt(right, bottom + 3.0)),
+                      "trail footprints near both output edges are retained");
+                check(!trails.contains(positionAt(left - 200.0, top)) && !trails.contains(positionAt(right, bottom + 200.0)),
+                      "distant trails are culled");
+            }
+        }
+    }
+
+    const std::vector<MotionVertex> sprites{{{{6, 0, 0}, 0.1f}, 0.2f, 1.0f, 0.0f},
+                                           {{{0, 1, 0}, 0.3f}, 0.4f, 1.0f, 1.0f}};
+    const std::vector<float> seeds{0.1f, 0.2f, 0.3f, 0.0f, 0.4f, 0.5f, 0.6f, 1.0f};
+    std::vector<SpriteVertex> packed;
+    packVisibleSprites(sprites, seeds, {-1, 1, -1, 1}, packed);
+    check(packed.size() == 1 && packed.front().seed == QVector3D(0.4f, 0.5f, 0.6f)
+              && packed.front().emitter == 1.0f && packed.front().motion.pose.drift == 0.3f,
+          "compacted sprites retain seed, emitter flag and drift from the same source slot");
+}
 }
 
 int main()
@@ -967,6 +1044,8 @@ int main()
     checkCursorProducesImpact();
     checkLongGapResetMatchesFreshWorld();
     checkParticleFrameFallbackPolicy();
+    checkTrailPacking();
+    checkParticleViewportCulling();
     checkLaneCapture();
     checkDetachedReturn();
     checkWaveCollisions();
