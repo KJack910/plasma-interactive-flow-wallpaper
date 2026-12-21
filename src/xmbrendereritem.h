@@ -1,5 +1,7 @@
 #pragma once
 
+#include "entropytypes.h"
+
 #include <QElapsedTimer>
 #include <QMetaObject>
 #include <QString>
@@ -9,6 +11,7 @@
 #include <QSizeF>
 #include <QTimer>
 #include <QVector2D>
+#include <QVariantMap>
 
 #include <memory>
 
@@ -68,6 +71,8 @@ class XmbRendererItem : public QQuickFramebufferObject
     Q_PROPERTY(qreal nebulaSpread READ nebulaSpread WRITE setNebulaSpread NOTIFY nebulaSpreadChanged)
     Q_PROPERTY(int particleSimulation READ particleSimulation WRITE setParticleSimulation NOTIFY particleSimulationChanged)
     Q_PROPERTY(bool wakeWrap READ wakeWrap WRITE setWakeWrap NOTIFY wakeWrapChanged)
+    Q_PROPERTY(QVariantMap entropyOptions READ entropyOptions WRITE setEntropyOptions NOTIFY entropyOptionsChanged)
+    Q_PROPERTY(QVariantMap entropyStats READ entropyStats NOTIFY entropyStatsChanged)
     Q_PROPERTY(bool chainReaction MEMBER m_chainReaction NOTIFY chainReactionChanged)
     Q_PROPERTY(bool criticalEvent MEMBER m_criticalEvent NOTIFY criticalEventChanged)
     Q_PROPERTY(qreal reactionSensitivity MEMBER m_reactionSensitivity NOTIFY reactionSensitivityChanged)
@@ -153,6 +158,9 @@ public:
     qreal nebulaSpread() const { return m_nebulaSpread; }
     int particleSimulation() const { return m_particleSimulation; }
     bool wakeWrap() const { return m_wakeWrap; }
+    QVariantMap entropyOptions() const { return m_entropyOptions; }
+    void setEntropyOptions(const QVariantMap &options);
+    QVariantMap entropyStats() const { return m_entropyStats; }
     qreal trailIntensity() const { return m_trailIntensity; }
     qreal trailDensity() const { return m_trailDensity; }
     qreal trailLength() const { return m_trailLength; }
@@ -298,6 +306,8 @@ signals:
     void nebulaSpreadChanged();
     void particleSimulationChanged();
     void wakeWrapChanged();
+    void entropyOptionsChanged();
+    void entropyStatsChanged();
     void chainReactionChanged();
     void criticalEventChanged();
     void reactionSensitivityChanged();
@@ -395,6 +405,9 @@ private:
     qreal m_nebulaSpread = 0.85;
     int m_particleSimulation = 0;
     bool m_wakeWrap = false;
+    XmbEntropy::Settings m_entropy;
+    QVariantMap m_entropyOptions, m_entropyStats;
+    qint64 m_lastEntropyReport = -100;
     bool m_chainReaction = false;
     bool m_criticalEvent = false;
     qreal m_reactionSensitivity = 1.0;

@@ -1,4 +1,6 @@
 #include "xmbrendereritem.h"
+#include "entropyoptions.h"
+#include "settingsfile.h"
 #include "zoomconstraints.h"
 #include "meshvisibility.h"
 #include "meshquality.h"
@@ -228,6 +230,10 @@ uniform sampler2D uRibbonWake;
 uniform bool uRibbonWakeEnabled;
 uniform float uReactionCalm;
 uniform int uRibbonLane;
+uniform sampler2D uEntropyField;
+uniform int uEntropyStrands;
+uniform int uStripSegments;
+out vec2 vStrip;
 uniform float uTime;
 uniform float flowSpeed;
 uniform float tension;
@@ -283,9 +289,43 @@ out vec2 vHashPlane;
 flat out float vHashGlyph;
 flat out mat3 vHashViewToLocal;
 flat out float vHashDepthScale;
+uniform int uStripBands;
+vec4 strandState(float x, int strand) {
+    vec2 size = vec2(textureSize(uEntropyField, 0));
+    int row = uRibbonLane * uEntropyStrands + strand;
+    // Cubic B-spline using two linear fetches along the same strand.
+    // Convex weights prevent overshoot at the boundary with an intact plane.
+    float column = x * (size.x - 1.0);
+    float t = fract(column), h = 1.0 - t;
+    vec4 w = vec4(h*h*h, 4.0 - 6.0*t*t + 3.0*t*t*t,
+                  4.0 - 6.0*h*h + 3.0*h*h*h, t*t*t) / 6.0;
+    vec2 pair = w.xz + w.yw;
+    vec2 xs = (floor(column) + vec2(-0.5, 1.5) + w.yw / pair) / size.x;
+    float rowY = (float(row) + 0.5) / size.y;
+    return pair.x * texture(uEntropyField, vec2(xs.x, rowY))
+               + pair.y * texture(uEntropyField, vec2(xs.y, rowY));
+}
 void main() {
     vec2 uv = (aPos + 1.0) * 0.5;
-    float sourceDepth = aPos.y;
+    float edge = 0.0;
+    float loose = 0.0;
+    vec4 state = vec4(0.0);
+    if (uStripSegments > 0) {
+        // Partition the normal mesh into contiguous ribbons. Each ribbon
+        // owns both boundaries; once settled, neighbours share identical UVs.
+        int strand = gl_InstanceID * uEntropyStrands / uStripBands;
+        int first = (strand * uStripBands + uEntropyStrands - 1) / uEntropyStrands;
+        int end = ((strand + 1) * uStripBands + uEntropyStrands - 1) / uEntropyStrands;
+        int boundary = gl_InstanceID + 1 - (gl_VertexID & 1);
+        edge = 2.0 * float(boundary - first) / float(end - first) - 1.0;
+        uv.x = float(gl_VertexID / 2) / float(uStripSegments);
+        state = strandState(uv.x, strand);
+        loose = smoothstep(0.035, 0.48, state.z);
+        float rest = float(boundary) / float(uStripBands);
+        float centre = (float(strand) + 0.5) / float(uEntropyStrands);
+        uv.y = mix(rest, centre, loose);
+    }
+    float sourceDepth = uStripSegments > 0 ? uv.y * 2.0 - 1.0 : aPos.y;
     float strandPhase = 0.0;
     if (uHashFlows) {
         int strand = gl_InstanceID / uHashColumnCount;
@@ -407,6 +447,22 @@ void main() {
             vWakeGlow = smoothstep(0.003, 0.043, abs(wake));
         }
     }
+    vStrip = vec2(loose, edge);
+    if (uStripSegments > 0) {
+        float release = smoothstep(0.035, 0.24, state.z);
+        p.yz += release * state.xy;
+        p.y += loose * 0.86 * (texture(uSplineTex, vec2(splineUv.x, 0.5)).r - splineHeight);
+        p.z -= loose * 0.84 * sourceDepth;
+        p.y += loose * edge * (3.4 + 2.2 * state.w) / (max(uReferenceSizePx.y, 1.0) * sqrt(uZoom));
+        vWakeGlow += release * state.w;
+        perspective = 1.0 / (1.0 + clamp(p.z, -1.2, 1.2) * 0.095);
+    } else if (uHashFlows && uEntropyStrands > 0) {
+        int strand = min(int(uv.y * float(uEntropyStrands)), uEntropyStrands - 1);
+        state = strandState(uv.x, strand);
+        p.yz += state.xy;
+        vWakeGlow += state.w;
+        perspective = 1.0 / (1.0 + clamp(p.z, -1.2, 1.2) * 0.095);
+    }
     vec2 projected = p.xy * perspective;
     vec2 projectedBaseWorld = vec2(
         uVirtualSizePx.x * 0.5 + projected.x * uReferenceSizePx.x * 0.5,
@@ -456,6 +512,8 @@ in vec3 vPos;
 in float vFilament;
 in float vDepth;
 in float vWakeGlow;
+in vec2 vStrip;
+uniform int uStripSegments;
 in vec2 vHashPlane;
 flat in float vHashGlyph;
 flat in mat3 vHashViewToLocal;
@@ -603,7 +661,17 @@ void main() {
     float filamentBody = F * mix(0.92, 1.18, vFilament) + 0.032 * vFilament;
     // Mark the moving bend using the ribbon's own color, not a second particle trail.
     float crest = vWakeGlow * mix(0.055, 0.20, vFilament);
-    oColor = vec4(paletteColor * depthLight, min(1.0, (filamentBody + crest) * opacity * brightness * depthLight));
+    float coverage = 1.0;
+    if (uStripSegments > 0) {
+        float radial = abs(vStrip.y);
+        float core = 1.0 - smoothstep(0.0, 0.42, radial);
+        float halo = 1.0 - smoothstep(0.0, 1.0, radial);
+        // Change only the material of this same strip as its edges meet.
+        coverage = mix(1.0, 0.72 * core + 0.19 * halo, vStrip.x);
+        float thread = 0.35 + 0.18 * vFilament + 0.32 * min(vWakeGlow, 1.0);
+        filamentBody = mix(filamentBody, thread, vStrip.x);
+    }
+    oColor = vec4(paletteColor * depthLight, coverage * min(1.0, (filamentBody + crest) * opacity * brightness * depthLight));
 }
 )GLSL";
 
@@ -1092,6 +1160,7 @@ public:
         } else {
             m_particleFrame.sprites.clear();
             m_particleFrame.fragments.clear();
+            m_particleFrame.entropy = {};
             m_particleFrameReady = false;
             m_particleFrameDirty = false;
         }
@@ -1138,6 +1207,8 @@ public:
             }
             // The FBO clips the shared source domain to the current output.
             renderWave(hashFlows);
+        } else {
+            releaseEntropy();
         }
         if (m_particlesEnabled) {
             ensureParticles();
@@ -1313,6 +1384,7 @@ private:
         }
         if (m_splineTex)
             m_gl->glDeleteTextures(1, &m_splineTex);
+        releaseEntropy();
         if (m_ribbonWakeTex)
             m_gl->glDeleteTextures(1, &m_ribbonWakeTex);
         if (m_hashAtlas)
@@ -1717,11 +1789,60 @@ private:
                            0, GL_RED_INTEGER, GL_UNSIGNED_BYTE, values.data());
     }
 
+    void releaseEntropy()
+    {
+        if (m_entropyTex)
+            m_gl->glDeleteTextures(1, &m_entropyTex);
+        if (m_stripVao)
+            m_gl->glDeleteVertexArrays(1, &m_stripVao);
+        m_entropyTex = m_stripVao = 0;
+        m_entropyRows = 0;
+    }
+
+    int bindEntropy()
+    {
+        static_assert(sizeof(XmbEntropy::Point) == 4 * sizeof(float));
+        const auto &field = m_particleFrame.entropy;
+        if (!m_particleFrameReady || m_multiscreenDebug || field.points.empty()
+            || field.strands < 1 || field.strands > 128 || field.lanes < 1 || field.lanes > XmbEntropy::maxLanes
+            || field.points.size() != size_t(field.strands * field.lanes * XmbEntropy::columns)) {
+            releaseEntropy();
+            return 0;
+        }
+        const int rows = field.strands * field.lanes;
+        m_gl->glActiveTexture(GL_TEXTURE4);
+        if (!m_entropyTex) {
+            m_gl->glGenTextures(1, &m_entropyTex);
+            m_gl->glBindTexture(GL_TEXTURE_2D, m_entropyTex);
+            m_gl->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            m_gl->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            m_gl->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+            m_gl->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+            // No enabled attributes: procedural strips must not fetch past the grid VBO.
+            m_gl->glGenVertexArrays(1, &m_stripVao);
+        } else {
+            m_gl->glBindTexture(GL_TEXTURE_2D, m_entropyTex);
+        }
+        if (rows != m_entropyRows) {
+            m_gl->glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, XmbEntropy::columns, rows, 0,
+                               GL_RGBA, GL_FLOAT, field.points.data());
+            m_entropyRows = rows;
+        } else {
+            m_gl->glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, XmbEntropy::columns, rows,
+                                  GL_RGBA, GL_FLOAT, field.points.data());
+        }
+        return field.strands;
+    }
+
     void renderWave(bool hashFlows)
     {
         m_gl->glEnable(GL_BLEND);
         m_gl->glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
         m_waveProgram.bind();
+        const int strands = bindEntropy();
+        m_waveProgram.setUniformValue("uEntropyField", 4);
+        m_waveProgram.setUniformValue("uEntropyStrands", strands);
+        m_waveProgram.setUniformValue("uStripSegments", 0);
         // One compact field per scene, not a per-vertex loop over particles.
         const bool hasWake = m_particleSimulation == 1 && !m_multiscreenDebug && !m_particleFrame.sprites.empty();
         m_waveProgram.setUniformValue("uRibbonWakeEnabled", hasWake);
@@ -1772,6 +1893,8 @@ private:
         for (int group = 0; group < int(counts.size()); ++group) {
             for (int i = 0; i < counts[group]; ++i, ++row) {
                 const auto lane = XmbRibbon::lane(group, i, counts[group], m_flowGroupOffset, m_flowSpacing);
+                if (strands && row == m_particleFrame.entropy.lanes)
+                    m_waveProgram.setUniformValue("uEntropyStrands", 0);
                 m_waveProgram.setUniformValue("uRibbonLane", row);
                 m_waveProgram.setUniformValue("uWaveGroup", group);
                 m_waveProgram.setUniformValue("uTime", float(m_waveTime + lane.phase));
@@ -1781,6 +1904,15 @@ private:
                 if (hashFlows) {
                     m_waveProgram.setUniformValue("uHashLane", group * 4 + i);
                     m_gl->glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, hashColumnCount * kHashStrands);
+                } else if (strands && m_grid.indexCount > 0 && row < m_particleFrame.entropy.lanes) {
+                    const int segments = m_grid.lastColumn - m_grid.firstColumn;
+                    const int bands = std::max(strands, m_grid.resolutionY - 1);
+                    m_gl->glBindVertexArray(m_stripVao);
+                    m_waveProgram.setUniformValue("uStripBands", bands);
+                    m_waveProgram.setUniformValue("uStripSegments", m_grid.resolutionX - 1);
+                    m_gl->glDrawArraysInstanced(GL_TRIANGLE_STRIP, 2 * m_grid.firstColumn, 2 * (segments + 1), bands);
+                    m_waveProgram.setUniformValue("uStripSegments", 0);
+                    m_gl->glBindVertexArray(m_grid.vao);
                 } else {
                     m_gl->glDrawElements(GL_TRIANGLE_STRIP, m_grid.indexCount, GL_UNSIGNED_INT, nullptr);
                 }
@@ -1789,6 +1921,11 @@ private:
 
         m_gl->glBindVertexArray(0);
         m_waveProgram.release();
+        if (strands) {
+            m_gl->glActiveTexture(GL_TEXTURE4);
+            m_gl->glBindTexture(GL_TEXTURE_2D, 0);
+            m_gl->glActiveTexture(GL_TEXTURE0);
+        }
         if (hashFlows) {
             m_gl->glDisable(GL_DEPTH_TEST);
             m_gl->glActiveTexture(GL_TEXTURE3);
@@ -2118,6 +2255,9 @@ private:
     GLuint m_bgVbo = 0;
     GLuint m_splineTex = 0;
     GLuint m_ribbonWakeTex = 0;
+    GLuint m_entropyTex = 0;
+    GLuint m_stripVao = 0;
+    int m_entropyRows = 0;
     GLuint m_hashAtlas = 0;
     GLuint m_hashValues = 0;
     GpuGrid m_grid;
@@ -2241,6 +2381,14 @@ XmbRendererItem::XmbRendererItem(QQuickItem *parent)
     }
     m_frameTimer.setTimerType(Qt::PreciseTimer);
     connect(&m_frameTimer, &QTimer::timeout, this, &XmbRendererItem::tick);
+    EntropyControls::instance()->listen();
+    connect(EntropyControls::instance(), &EntropyControls::requested, this,
+            [this](const QString &command, quint64 serial, bool &accepted) {
+                if (m_particleMotion && m_particleMotion->settings().entropy.enabled && !m_multiscreenDebug) {
+                    m_particleMotion->entropyCommand(command, serial);
+                    accepted = true;
+                }
+            });
     connect(this, &QQuickItem::visibleChanged, this, &XmbRendererItem::updateTimerInterval);
     connect(OutputVisibilityController::instance(), &OutputVisibilityController::outputFrozenChanged,
             this, [this](const QString &outputName, bool frozen) {
@@ -2573,6 +2721,16 @@ bool XmbRendererItem::eventFilter(QObject *watched, QEvent *event)
     return false;
 }
 
+void XmbRendererItem::setEntropyOptions(const QVariantMap &options)
+{
+    if (m_entropyOptions == options)
+        return;
+    m_entropyOptions = options;
+    m_entropy = XmbEntropy::options(options);
+    emit entropyOptionsChanged();
+    update();
+}
+
 XmbParticles::Settings XmbRendererItem::particleMotionSettings() const
 {
     const auto domain = XmbMesh::sourceDomain();
@@ -2589,6 +2747,7 @@ XmbParticles::Settings XmbRendererItem::particleMotionSettings() const
         .reaction = {m_chainReaction && m_mainFlowEnabled, m_criticalEvent,
                      float(std::clamp(m_reactionSensitivity, 0.25, 2.0)), float(std::clamp(m_criticalThreshold, 0.25, 2.0)),
                      float(std::clamp(m_megaIntensity, 0.5, 2.0)), float(std::clamp(m_recoveryDuration, 1.0, 8.0))},
+        .entropy = m_mainFlowEnabled && !m_multiscreenDebug && m_entropy.enabled ? m_entropy : XmbEntropy::Settings{},
     };
 }
 
@@ -2596,6 +2755,10 @@ void XmbRendererItem::advanceParticleMotion()
 {
     if (!m_particlesEnabled || m_particleSimulation != 1) {
         m_particleMotion.reset();
+        if (!m_entropyStats.isEmpty()) {
+            m_entropyStats.clear();
+            emit entropyStatsChanged();
+        }
         return;
     }
     const auto settings = particleMotionSettings();
@@ -2610,6 +2773,20 @@ void XmbRendererItem::advanceParticleMotion()
         .zoom = float(m_zoom), .radius = float(m_interactionRadius),
         .strength = m_mouseHoverEnabled && !m_multiscreenDebug ? float(m_interactionStrength) : 0.0f,
     }, m_waveTime);
+    const auto now = m_clock.elapsed();
+    if (now - m_lastEntropyReport >= 100) {
+        m_lastEntropyReport = now;
+        const auto &state = m_particleMotion->entropyFrame();
+        QVariantMap stats;
+        if (settings.entropy.enabled || !state.points.empty()) {
+            stats = {{"entropy", state.entropy}, {"energy", state.energy},
+                     {"freeStrands", state.freeStrands}, {"nuclei", state.nuclei}};
+        }
+        if (stats != m_entropyStats) {
+            m_entropyStats = stats;
+            emit entropyStatsChanged();
+        }
+    }
 }
 
 void XmbRendererItem::tick()

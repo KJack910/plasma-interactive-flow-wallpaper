@@ -202,11 +202,11 @@ Item {
         Kirigami.FormData.label: settingLabel
 
         function toHex(color) {
-            function byte(value) {
+            function colorByte(value) {
                 return Math.round(Math.max(0, Math.min(1, value)) * 255)
                     .toString(16).padStart(2, "0").toUpperCase();
             }
-            return "#" + byte(color.r) + byte(color.g) + byte(color.b);
+            return "#" + colorByte(color.r) + colorByte(color.g) + colorByte(color.b);
         }
 
         Button {
@@ -361,6 +361,56 @@ Item {
     property bool cfg_pauseWhenHidden: wallpaperConfiguration ? (wallpaperConfiguration.pauseWhenHidden ?? true) : true
     property bool cfg_renderingPaused: wallpaperConfiguration ? (wallpaperConfiguration.renderingPaused ?? false) : false
 
+    property bool cfg_entropyEnabled: wallpaperConfiguration ? (wallpaperConfiguration.entropyEnabled ?? false) : false
+    property bool cfg_entropyGlobal: wallpaperConfiguration ? (wallpaperConfiguration.entropyGlobal ?? true) : true
+    property bool cfg_entropyPerFlow: wallpaperConfiguration ? (wallpaperConfiguration.entropyPerFlow ?? true) : true
+    property bool cfg_entropyLocal: wallpaperConfiguration ? (wallpaperConfiguration.entropyLocal ?? true) : true
+    property bool cfg_entropyPropagation: wallpaperConfiguration ? (wallpaperConfiguration.entropyPropagation ?? true) : true
+    property bool cfg_entropyInteract: wallpaperConfiguration ? (wallpaperConfiguration.entropyInteract ?? true) : true
+    property bool cfg_entropyIntertwine: wallpaperConfiguration ? (wallpaperConfiguration.entropyIntertwine ?? true) : true
+    property bool cfg_entropyManual: wallpaperConfiguration ? (wallpaperConfiguration.entropyManual ?? false) : false
+    property bool cfg_entropyPersistent: wallpaperConfiguration ? (wallpaperConfiguration.entropyPersistent ?? false) : false
+    property bool cfg_entropyNodes: wallpaperConfiguration ? (wallpaperConfiguration.entropyNodes ?? true) : true
+    property bool cfg_entropyVortices: wallpaperConfiguration ? (wallpaperConfiguration.entropyVortices ?? true) : true
+    property bool cfg_entropyFusion: wallpaperConfiguration ? (wallpaperConfiguration.entropyFusion ?? true) : true
+    property bool cfg_entropyRupture: wallpaperConfiguration ? (wallpaperConfiguration.entropyRupture ?? true) : true
+    property bool cfg_entropyHarmony: wallpaperConfiguration ? (wallpaperConfiguration.entropyHarmony ?? true) : true
+    property bool cfg_entropyResidual: wallpaperConfiguration ? (wallpaperConfiguration.entropyResidual ?? true) : true
+    property bool cfg_entropyCollapse: wallpaperConfiguration ? (wallpaperConfiguration.entropyCollapse ?? true) : true
+    property int cfg_entropyStrands: wallpaperConfiguration ? (wallpaperConfiguration.entropyStrands ?? 24) : 24
+    property int cfg_entropyMode: wallpaperConfiguration ? (wallpaperConfiguration.entropyMode ?? 8) : 8
+    property double cfg_entropyDispersion: wallpaperConfiguration ? (wallpaperConfiguration.entropyDispersion ?? 1) : 1
+    property double cfg_entropyDepth: wallpaperConfiguration ? (wallpaperConfiguration.entropyDepth ?? 1) : 1
+    property double cfg_entropyTension: wallpaperConfiguration ? (wallpaperConfiguration.entropyTension ?? 1) : 1
+    property double cfg_entropyPersistence: wallpaperConfiguration ? (wallpaperConfiguration.entropyPersistence ?? 12) : 12
+    property double cfg_entropyDissipation: wallpaperConfiguration ? (wallpaperConfiguration.entropyDissipation ?? 1) : 1
+    property double cfg_entropySpeed: wallpaperConfiguration ? (wallpaperConfiguration.entropySpeed ?? 1) : 1
+    property double cfg_entropyAggregation: wallpaperConfiguration ? (wallpaperConfiguration.entropyAggregation ?? 0.5) : 0.5
+    property double cfg_entropyAttraction: wallpaperConfiguration ? (wallpaperConfiguration.entropyAttraction ?? 1) : 1
+    property double cfg_entropyRepulsion: wallpaperConfiguration ? (wallpaperConfiguration.entropyRepulsion ?? 1) : 1
+    property double cfg_entropyTurbulence: wallpaperConfiguration ? (wallpaperConfiguration.entropyTurbulence ?? 1) : 1
+    property double cfg_entropyVortex: wallpaperConfiguration ? (wallpaperConfiguration.entropyVortex ?? 1) : 1
+    property double cfg_entropyInertia: wallpaperConfiguration ? (wallpaperConfiguration.entropyInertia ?? 1) : 1
+    property double cfg_entropyMagnetGain: wallpaperConfiguration ? (wallpaperConfiguration.entropyMagnetGain ?? 1.0) : 1.0
+    property double cfg_entropyZipperGain: wallpaperConfiguration ? (wallpaperConfiguration.entropyZipperGain ?? 1.0) : 1.0
+    property double cfg_entropyGravityGain: wallpaperConfiguration ? (wallpaperConfiguration.entropyGravityGain ?? 1.0) : 1.0
+    property double cfg_entropyResonanceGain: wallpaperConfiguration ? (wallpaperConfiguration.entropyResonanceGain ?? 1.0) : 1.0
+    property double cfg_entropyReverseGain: wallpaperConfiguration ? (wallpaperConfiguration.entropyReverseGain ?? 1.0) : 1.0
+    property double cfg_entropyEvolutionGain: wallpaperConfiguration ? (wallpaperConfiguration.entropyEvolutionGain ?? 1.0) : 1.0
+    property double cfg_entropyMix0: wallpaperConfiguration ? (wallpaperConfiguration.entropyMix0 ?? 0.7) : 0.7
+    property double cfg_entropyMix1: wallpaperConfiguration ? (wallpaperConfiguration.entropyMix1 ?? 0.3) : 0.3
+    property double cfg_entropyMix2: wallpaperConfiguration ? (wallpaperConfiguration.entropyMix2 ?? 0.8) : 0.8
+    property double cfg_entropyMix3: wallpaperConfiguration ? (wallpaperConfiguration.entropyMix3 ?? 0.5) : 0.5
+    property double cfg_entropyMix4: wallpaperConfiguration ? (wallpaperConfiguration.entropyMix4 ?? 0.2) : 0.2
+    property double cfg_entropyMix5: wallpaperConfiguration ? (wallpaperConfiguration.entropyMix5 ?? 0.4) : 0.4
+    property double cfg_entropyMix6: wallpaperConfiguration ? (wallpaperConfiguration.entropyMix6 ?? 0.7) : 0.7
+    property double cfg_entropyMix7: wallpaperConfiguration ? (wallpaperConfiguration.entropyMix7 ?? 0.2) : 0.2
+    property bool cfg_entropyShowEntropy: wallpaperConfiguration ? (wallpaperConfiguration.entropyShowEntropy ?? false) : false
+    property bool cfg_entropyShowEnergy: wallpaperConfiguration ? (wallpaperConfiguration.entropyShowEnergy ?? false) : false
+    property bool cfg_entropyShowStrands: wallpaperConfiguration ? (wallpaperConfiguration.entropyShowStrands ?? false) : false
+    property bool cfg_entropyShowNuclei: wallpaperConfiguration ? (wallpaperConfiguration.entropyShowNuclei ?? false) : false
+    property int cfg_entropyPreset: wallpaperConfiguration ? (wallpaperConfiguration.entropyPreset ?? 0) : 0
+
     Native.SettingsFile { id: settingsFile }
 
     FileDialog {
@@ -460,6 +510,12 @@ Item {
                 text: i18nd("plasma_wallpaper_org.xmbflow.interactive", "GPU: %1%", usage.gpuPercent.toFixed(1))
                 font.bold: true
             }
+        }
+
+        EntropyPanel {
+            Layout.fillWidth: true
+            settings: root
+            onCommand: action => commandFailed = !settingsFile.entropyCommand(action)
         }
 
         Kirigami.FormLayout {

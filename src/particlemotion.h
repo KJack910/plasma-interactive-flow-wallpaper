@@ -1,8 +1,10 @@
 #pragma once
 
 #include "ribbonfield.h"
+#include "entropytypes.h"
 
 #include <QSizeF>
+#include <QString>
 #include <QVector2D>
 #include <QVector3D>
 #include <QVector4D>
@@ -34,6 +36,7 @@ struct Settings
     bool mirrored = false;
     bool wakeWrap = false;
     XmbRibbon::ReactionSettings reaction;
+    XmbEntropy::Settings entropy;
 
     bool operator==(const Settings &) const = default;
 };
@@ -70,12 +73,16 @@ struct Frame
     XmbRibbon::Field wake{};
     QVector4D sweep{};
     float calm = 0;
+    XmbEntropy::Frame entropy;
 };
 
+struct EntropyWorld;
 struct LinkedSweep
 {
     std::int64_t start = -1;
     float origin = 0, intensity = 1, recovery = 3;
+    std::weak_ptr<EntropyWorld> entropy;
+    quint64 cancellation = 0;
 };
 
 class Motion
@@ -83,6 +90,8 @@ class Motion
 public:
     explicit Motion(const Settings &settings, std::shared_ptr<LinkedSweep> sweep = {});
     const Settings &settings() const { return m_settings; }
+    void entropyCommand(const QString &command, quint64 serial);
+    const XmbEntropy::Frame &entropyFrame() const;
     void advance(double seconds, const Interaction &interaction, double waveSeconds);
     void frame(double seconds, float trailLength, Frame &out) const;
 private:
@@ -127,10 +136,14 @@ private:
     Sample basePose(const Particle &particle, float time, const XmbRibbon::Field &guide) const;
     int receivingLane(const Particle &particle, const QVector3D &position, float waveTime, float widthRatio) const;
     void advanceFragments(std::int64_t tick, float widthRatio);
+    std::shared_ptr<EntropyWorld> entropyWorld() const;
+    void advanceEntropy(std::int64_t tick, const Interaction &interaction, float waveTime);
     void emitFragment(int emitter, Emitter &contact, const Particle &particle, std::int64_t tick);
 
     Settings m_settings;
     std::shared_ptr<LinkedSweep> m_linkedSweep;
+    std::shared_ptr<EntropyWorld> m_entropy;
+    quint64 m_cancellation = 0;
     std::array<XmbRibbon::Lane, XmbRibbon::maxLanes> m_lanes{};
     int m_laneCount = 0;
     XmbRibbon::Field m_guide{}, m_wake{}, m_previousWake{};

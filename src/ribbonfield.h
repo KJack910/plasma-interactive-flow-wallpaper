@@ -137,10 +137,12 @@ public:
     }
     float radiusColumns() const { return (m_age - buildup) * sweepSpeed; }
     float origin() const { return m_origin; }
+    float eventIntensity() const { return m_eventIntensity; }
+    static constexpr float standardAmplitude = 0.30f;
     float sweepAmplitude() const
     {
         return m_age > buildup && m_age < sweepEnd()
-            ? 0.30f * m_eventIntensity * ramp((m_age - buildup) / 0.12f) : 0.0f;
+            ? standardAmplitude * m_eventIntensity * ramp((m_age - buildup) / 0.12f) : 0.0f;
     }
     static constexpr float width = 15.0f;
     float crest(float x) const
@@ -161,7 +163,7 @@ public:
     }
     bool empty() const { return m_fronts.empty() && m_shocks.empty() && !critical() && m_pressure == 0 && m_drive == 0; }
 
-    void advance(float dt, const Geometry &geometry)
+    void advance(float dt, const Geometry &geometry, bool allowNewEvent = true)
     {
         if (critical()) {
             m_age += dt;
@@ -184,7 +186,7 @@ public:
         if (m_age < buildup)
             collide(dt, geometry);
         if (m_settings.chain || critical())
-            updateReaction(dt);
+            updateReaction(dt, allowNewEvent);
         for (auto &front : m_fronts)
             advanceFront(front, dt, geometry);
         if (!m_wrap) {
@@ -333,7 +335,7 @@ private:
     float sweepEnd() const { return sweepEndAt(m_origin); }
     void clearWaves() { m_fronts.clear(); m_shocks.clear(); m_incident.clear(); m_nextShock = 0; }
 
-    void updateReaction(float dt)
+    void updateReaction(float dt, bool allowNewEvent)
     {
         if (critical()) {
             m_pressure = 1.0f - ramp((m_age - buildup) / (sweepEnd() - buildup));
@@ -358,7 +360,7 @@ private:
         m_drive *= std::exp(-dt);
         if (m_drive < 0.0001f)
             m_drive = 0;
-        const bool widespread = hot >= 6 && m_pressure >= 1.0f
+        const bool widespread = allowNewEvent && hot >= 6 && m_pressure >= 1.0f
             && m_drive * m_settings.sensitivity >= 0.25f * m_settings.threshold;
         const float hold = 2.5f * m_settings.threshold / m_settings.sensitivity;
         m_sustained = std::clamp(m_sustained + (widespread ? dt : -2.0f * dt), 0.0f, hold);

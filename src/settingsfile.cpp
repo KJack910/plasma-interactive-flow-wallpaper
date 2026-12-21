@@ -5,11 +5,44 @@
 #include "particlegeometry.h"
 
 #include <QFile>
+#include <QDBusConnection>
+#include <QDBusConnectionInterface>
+#include <QDBusReply>
 #include <QHash>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMetaProperty>
 #include <QSaveFile>
+
+static const QString entropyService = QStringLiteral("org.xmbflow.Entropy");
+static const QString entropyPath = QStringLiteral("/Entropy");
+
+void EntropyControls::listen()
+{
+    // A standalone renderer can host controls on a private session bus.
+    auto bus = QDBusConnection::sessionBus();
+    if (!bus.objectRegisteredAt(entropyPath)
+        && bus.registerObject(entropyPath, this, QDBusConnection::ExportAllSlots))
+        bus.registerService(entropyService);
+}
+
+bool SettingsFile::entropyCommand(const QString &command) const
+{
+    // A settings preview can also instantiate XmbRenderer. Prefer the actual
+    // desktop owner even if the preview was the first process to load the plugin.
+    auto bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected())
+        return EntropyControls::instance()->send(command);
+    auto owner = bus.interface()->serviceOwner(QStringLiteral("org.kde.plasmashell"));
+    if (!owner.isValid())
+        owner = bus.interface()->serviceOwner(entropyService);
+    if (!owner.isValid() || owner.value() == bus.baseService())
+        return EntropyControls::instance()->send(command);
+    auto message = QDBusMessage::createMethodCall(owner.value(), entropyPath, entropyService, QStringLiteral("send"));
+    message << command;
+    const QDBusReply<bool> reply = bus.call(message, QDBus::Block, 750);
+    return reply.isValid() && reply.value();
+}
 
 namespace
 {
@@ -31,6 +64,12 @@ bool validValue(const QMetaProperty &property, const QJsonValue &value)
         if (!value.isDouble())
             return false;
         const double number = value.toDouble();
+        if (name == "cfg_entropyPersistence")
+            return number >= 1.0 && number <= 120.0;
+        if (name == "cfg_entropyAggregation" || name.startsWith("cfg_entropyMix"))
+            return number >= 0.0 && number <= 1.0;
+        if (name.startsWith("cfg_entropy"))
+            return number >= 0.1 && number <= 3.0;
         if (name == "cfg_particleSize" && number == 0.0)
             return true;
         if (name == "cfg_particleSize" || name == "cfg_particleSecondSize" || name == "cfg_particleThirdSize")
@@ -64,6 +103,8 @@ bool validValue(const QMetaProperty &property, const QJsonValue &value)
     case QMetaType::Int: {
         if (!value.isDouble() || value.toInt() != value.toDouble())
             return false;
+        if (name == "cfg_entropyStrands")
+            return value.toInt() >= 8 && value.toInt() <= 128;
         if (name == "cfg_particleCount")
             return value.toInt() >= XmbParticles::minimumCount && value.toInt() <= XmbParticles::maximumCount;
         if (name == "cfg_particleSizeCount")
@@ -72,6 +113,7 @@ bool validValue(const QMetaProperty &property, const QJsonValue &value)
             return value.toInt() >= -1 && value.toInt() <= XmbNebula::streamsPerGroup;
         // Keep imported combo-box selections within their supported models.
         static const QHash<QByteArray, int> optionMaximum{
+            {"cfg_entropyMode", 9}, {"cfg_entropyPreset", 8},
             {"cfg_quality", XmbQuality::maximum}, {"cfg_interactionDirection", 3},
             {"cfg_splineBackend", 1}, {"cfg_renderStyle", 1}, {"cfg_particleStyle", 2},
             {"cfg_particleSimulation", 1}, {"cfg_particleColorStyle", 4},

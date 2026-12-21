@@ -584,3 +584,299 @@ msgstr ""
 #: package/contents/ui/config.qml:598
 msgid "Recovery duration:"
 msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:103
+msgid "Classic (off)"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:104
+msgid "Silk"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:105
+msgid "Cosmic"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:106
+msgid "Chaos"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:107 package/contents/ui/EntropyPanel.qml:168
+msgid "Harmony"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:108
+msgid "Supernova"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:109
+msgid "Organic"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:110
+msgid "Sandbox"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:119
+msgid "Magnetic"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:120 package/contents/ui/EntropyPanel.qml:176
+msgid "Zipper"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:121 package/contents/ui/EntropyPanel.qml:174
+msgid "Gravity"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:122 package/contents/ui/EntropyPanel.qml:175
+msgid "Resonance"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:123 package/contents/ui/EntropyPanel.qml:177
+msgid "Reverse"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:124 package/contents/ui/EntropyPanel.qml:178
+msgid "Evolution"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:125
+msgid "Hybrid"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:126
+msgid "Random"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:127
+msgid "Adaptive"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:137
+msgid "Global entropy"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:138
+msgid "Per-flow entropy"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:139
+msgid "Local entropy"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:140
+msgid "Propagation"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:141
+msgid "Interaction"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:142
+msgid "Intertwine strands"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:143
+msgid "Manual triggers"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:144
+msgid "Persistent entropy"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:136
+msgid "Scope and interaction"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:147
+msgid "Strands per flow"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:148
+msgid "Dispersion"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:149
+msgid "Depth"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:150
+msgid "Tension"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:151
+msgid "Persistence"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:152
+msgid "Dissipation"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:153
+msgid "Speed"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:154
+msgid "Aggregation"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:146
+msgid "Strand dynamics"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:157
+msgid "Attraction"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:158 package/contents/ui/EntropyPanel.qml:180
+msgid "Repulsion"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:159
+msgid "Turbulence"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:160
+msgid "Vortex strength"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:161
+msgid "Inertia"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:156
+msgid "Forces"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:164
+msgid "Nodes"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:165
+msgid "Vortices"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:166
+msgid "Fusion"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:167
+msgid "Rupture"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:169
+msgid "Residual energy"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:170
+msgid "Collapse"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:163
+msgid "Events"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:173
+msgid "Magnet"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:179
+msgid "Cohesion"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:172
+msgid "Mix weights"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:183 package/contents/ui/main.qml:155
+msgid "Entropy"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:184 package/contents/ui/main.qml:157
+msgid "Energy"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:185 package/contents/ui/main.qml:159
+msgid "Free strands"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:186 package/contents/ui/main.qml:161
+msgid "Nuclei"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:182
+msgid "On-screen diagnostics"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:82
+msgid "Flow entropy"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:88
+msgid "Enable flow entropy"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:96
+msgid "Requires Volumetric 3D, main flow and particles. After choosing a preset, enable entropy explicitly."
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:100
+msgid "Preset:"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:116
+msgid "Mode:"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:238
+msgid "Click Apply before using these buttons. They act immediately on the running wallpaper."
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:243
+msgid "Explode"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:244
+msgid "Restore"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:245
+msgid "Reset entropy"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml:246
+msgid "Freeze / resume"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml
+msgid "Magnetic attraction"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml
+msgid "Zipper travel speed"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml
+msgid "Gravitational pull"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml
+msgid "Phase locking"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml
+msgid "Return wave speed"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml
+msgid "Strand exchange"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml
+msgid "Mode parameters"
+msgstr ""
+
+#: package/contents/ui/EntropyPanel.qml
+msgid "No active renderer. Enable flow entropy and 3D particles, then click Apply."
+msgstr ""

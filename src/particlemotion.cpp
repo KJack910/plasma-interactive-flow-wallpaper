@@ -1,11 +1,22 @@
 #include "particlemotion.h"
 #include "particlegeometry.h"
+#include "entropy.h"
 
 #include <algorithm>
 #include <cmath>
 
 namespace XmbParticles
 {
+struct EntropyWorld
+{
+    XmbEntropy::Simulation simulation;
+    XmbEntropy::Settings settings;
+    std::int64_t tick = -1;
+    int lanes = 0;
+    bool frozen = false;
+    quint64 serial = 0;
+};
+
 float particlePerspective(float z)
 {
     // Match particlePerspective() in kParticleVertex. Taper the slope to zero
@@ -28,6 +39,18 @@ Motion::Motion(const Settings &settings, std::shared_ptr<LinkedSweep> sweep)
             m_lanes[m_laneCount++] = XmbRibbon::lane(group, i, count, settings.groupOffset, settings.spacing);
     }
     m_laneCount = std::max(1, m_laneCount);
+    if (settings.entropy.enabled) {
+        m_entropy = entropyWorld();
+        if (!m_entropy || m_entropy->settings != settings.entropy) {
+            m_entropy = std::make_shared<EntropyWorld>();
+            m_entropy->settings = settings.entropy;
+            m_entropy->lanes = m_laneCount;
+            if (m_linkedSweep)
+                m_linkedSweep->entropy = m_entropy;
+        }
+    }
+    if (m_linkedSweep)
+        m_cancellation = m_linkedSweep->cancellation;
     for (std::size_t i = 0; i < seeds.size(); i += 4) {
         const float a = seeds[i], b = seeds[i + 1], c = seeds[i + 2];
         const float laneSeed = a * 17.713f + b * 31.117f;
@@ -40,6 +63,104 @@ Motion::Motion(const Settings &settings, std::shared_ptr<LinkedSweep> sweep)
     m_contacts.resize((count + m_contactStride - 1) / m_contactStride);
     m_emitters.resize((count + settings.stride - 1) / settings.stride);
     m_fragments.resize(m_emitters.size() * fragmentSlots);
+}
+
+std::shared_ptr<EntropyWorld> Motion::entropyWorld() const
+{
+    if (m_entropy || !m_linkedSweep)
+        return m_entropy;
+    auto shared = m_linkedSweep->entropy.lock();
+    return shared && shared->lanes == m_laneCount ? shared : nullptr;
+}
+
+const XmbEntropy::Frame &Motion::entropyFrame() const
+{
+    static const XmbEntropy::Frame ordinary;
+    const auto world = entropyWorld();
+    return world ? world->simulation.frame() : ordinary;
+}
+
+void Motion::entropyCommand(const QString &command, quint64 serial)
+{
+    // Several items may point to one world. Consume each button press once.
+    if (!m_entropy || serial <= m_entropy->serial)
+        return;
+    m_entropy->serial = serial;
+    if (command == "freeze") {
+        m_entropy->frozen = !m_entropy->frozen;
+        return;
+    }
+    if (command != "restore" && command != "reset" && command != "explode")
+        return;
+    m_entropy->frozen = false;
+    m_impacts.clear();
+    m_sweep = m_previousSweep = {};
+    m_wake.fill(0);
+    m_previousWake.fill(0);
+    if (m_linkedSweep) {
+        m_linkedSweep->start = -1;
+        m_cancellation = ++m_linkedSweep->cancellation;
+    }
+    if (command == "restore") {
+        m_entropy->simulation.restore();
+    } else if (command == "reset") {
+        m_entropy->simulation.reset();
+    } else {
+        const float origin = (XmbRibbon::columns - 1) * 0.5f;
+        const auto &reaction = m_settings.reaction;
+        m_impacts.followSweep(0, origin, reaction.intensity, reaction.recovery);
+        if (m_linkedSweep) {
+            m_linkedSweep->start = std::max<std::int64_t>(0, m_tick);
+            m_linkedSweep->origin = origin;
+            m_linkedSweep->intensity = reaction.intensity;
+            m_linkedSweep->recovery = reaction.recovery;
+        }
+    }
+}
+
+void Motion::advanceEntropy(std::int64_t tick, const Interaction &input, float waveTime)
+{
+    const auto world = entropyWorld();
+    if (!world || world->tick >= tick)
+        return;
+    world->tick = tick;
+    if (world->simulation.frame().points.empty() && !world->settings.manual && m_sweep.w() <= 0)
+        return;
+
+    const float span = m_settings.domainRight - m_settings.domainLeft;
+    const float displayWidth = float(m_settings.virtualSize.width());
+    const float refHeight = float(m_settings.referenceSize.height());
+    const float zoom = std::max(0.4f, input.zoom);
+    const float ySign = m_settings.mirrored ? 1.0f : -1.0f;
+    const auto pointer = (input.pointer - input.zoomOffset) / zoom;
+    const float radius = std::clamp(float(m_settings.referenceSize.width()) * 0.07f * input.radius, 32.0f, 260.0f) / zoom;
+    XmbEntropy::Input state;
+    state.lanes = m_laneCount;
+    state.time = waveTime;
+    state.pointerX = (pointer.x() / displayWidth - m_settings.domainLeft) / span;
+    state.pointerY = ySign * (2 * pointer.y() - float(m_settings.virtualSize.height())) / refHeight;
+    state.flowX = input.flow.x() * input.sign.x();
+    state.flowY = ySign * input.flow.y() * input.sign.y();
+    state.strength = input.strength;
+    state.radiusX = radius / (displayWidth * span);
+    state.radiusY = 2 * radius / refHeight;
+    state.desktopSpan = span;
+    state.origin = (m_sweep.x() - m_settings.domainLeft) / span;
+    state.radius = m_sweep.y() / span;
+    state.width = m_sweep.z() / span;
+    // The optical fade-in must not leave the epicentre attached to the sheet.
+    state.amplitude = m_sweep.w() > 0 ? m_impacts.eventIntensity() : 0;
+    state.frozen = world->frozen;
+    static_assert(XmbEntropy::maxLanes == XmbRibbon::maxLanes);
+    for (int lane = 0; lane < m_laneCount; ++lane) {
+        for (int x = 0; x < XmbEntropy::columns; ++x) {
+            const float column = float(x * (XmbRibbon::columns - 1)) / (XmbEntropy::columns - 1);
+            const int index = lane * XmbEntropy::columns + x;
+            state.guide[index] = XmbRibbon::sample(m_guide, lane, column);
+            state.wake[index] = XmbRibbon::sample(m_wake, lane, column);
+        }
+    }
+    world->simulation.step(world->settings, state);
 }
 
 Motion::Sample Motion::basePose(const Particle &s, float time, const XmbRibbon::Field &guide) const
@@ -136,14 +257,21 @@ void Motion::step(std::int64_t tick, const Interaction &input, float waveTime, b
     const float timeScale = 0.16f * m_settings.speed / ticksPerSecond;
     const float time = float(tick) * timeScale;
     const float widthRatio = float(m_settings.virtualSize.width() / m_settings.referenceSize.width());
-    if (reset) {
+    const bool cancelled = m_linkedSweep && m_cancellation != m_linkedSweep->cancellation;
+    if (cancelled)
+        m_cancellation = m_linkedSweep->cancellation;
+    if (reset || cancelled) {
         m_impacts.clear();
         m_sweep = {};
         m_wake.fill(0.0f);
+    }
+    if (reset) {
         std::fill(m_fragments.begin(), m_fragments.end(), Fragment{});
     }
     m_previousGuide = m_guide;
     m_previousWake = m_wake;
+    const auto &strings = entropyFrame();
+    const bool separated = !strings.points.empty();
     const bool advancingWaves = !m_impacts.empty();
     const bool wasCritical = m_impacts.critical();
     XmbRibbon::Field depth;
@@ -178,7 +306,9 @@ void Motion::step(std::int64_t tick, const Interaction &input, float waveTime, b
                 wakeDepth[index] = XmbRibbon::sample(depth, lane, u);
             }
         }
-        m_impacts.advance(dt, {wakeHeight, wakeDepth, m_laneCount, pixelsPerColumn, reference.y() * 0.5f, mid});
+        // Do not let the debris from a sweep immediately trigger another one.
+        m_impacts.advance(dt, {wakeHeight, wakeDepth, m_laneCount, pixelsPerColumn, reference.y() * 0.5f, mid},
+                          !separated);
     }
     if (m_linkedSweep) {
         // Publish once, then use the shared simulation tick even on outputs
@@ -187,8 +317,12 @@ void Motion::step(std::int64_t tick, const Interaction &input, float waveTime, b
         const bool following = event.start >= 0 && tick >= event.start
             && m_impacts.followSweep(float(tick - event.start) / ticksPerSecond,
                                      event.origin, event.intensity, event.recovery);
-        if (!following && !wasCritical && m_impacts.critical() && tick >= event.start)
-            event = {tick, m_impacts.origin(), m_settings.reaction.intensity, m_settings.reaction.recovery};
+        if (!following && !wasCritical && m_impacts.critical() && tick >= event.start) {
+            event.start = tick;
+            event.origin = m_impacts.origin();
+            event.intensity = m_settings.reaction.intensity;
+            event.recovery = m_settings.reaction.recovery;
+        }
     }
     m_previousSweep = m_sweep;
     const float sweep = m_impacts.sweepAmplitude();
@@ -317,15 +451,30 @@ void Motion::step(std::int64_t tick, const Interaction &input, float waveTime, b
             if (target.isNull())
                 s.gestureOrigin = s.offset;
         }
-        if (!discontinuity && !s.flightTicks && (sweep > 0 || agitation > 0)) {
+        if (!discontinuity && !s.flightTicks && (sweep > 0 || agitation > 0 || separated)) {
             // Integrate displacement rather than snapping back to the carrier.
             const auto p = sample.pose.position;
             const float u = 0.5f + p.x() * particlePerspective(p.z()) * 0.5f / widthRatio;
             const float column = (u - m_settings.domainLeft) / pitch;
             const float impulse = sweep * m_impacts.crest(column);
             const float jitter = agitation * 0.075f * std::sin(waveTime * 13.0f + s.a * 47.0f);
-            const QVector3D delta = QVector3D(std::copysign(2.0f * impulse, column - m_impacts.origin()),
-                                              impulse * (2.0f + s.c) + jitter, jitter * 0.5f) * dt;
+            QVector3D delta = QVector3D(std::copysign(2.0f * impulse, column - m_impacts.origin()),
+                                        impulse * (2.0f + s.c) + jitter, jitter * 0.5f) * dt;
+            if (separated && s.lane < strings.lanes && column >= 0 && column <= XmbRibbon::columns - 1) {
+                // Stable strand affinity. The previous tick's shape stirs nearby
+                // particles without feeding the new contact back into this step.
+                const int strand = std::min(int(s.a * strings.strands), strings.strands - 1);
+                const auto *row = strings.points.data() + (s.lane * strings.strands + strand) * XmbEntropy::columns;
+                const float fx = column * (XmbEntropy::columns - 1) / (XmbRibbon::columns - 1);
+                const int x = std::min(int(fx), XmbEntropy::columns - 2);
+                const float weight = std::lerp(row[x].entropy, row[x + 1].entropy, fx - x);
+                const float dy = XmbRibbon::sample(m_guide, s.lane, column)
+                    + std::lerp(row[x].y, row[x + 1].y, fx - x) - p.y();
+                const float dz = std::lerp(row[x].z, row[x + 1].z, fx - x) - p.z();
+                const float near = std::max(0.0f, 1.0f - (dy * dy + dz * dz) * 2.0f);
+                const float orbit = 0.6f + std::lerp(row[x].glow, row[x + 1].glow, fx - x);
+                delta += QVector3D(0, dy - dz * orbit, dz + dy * orbit) * (dt * weight * near);
+            }
             sample.pose.position += delta;
             s.offset += delta;
             s.gestureOrigin += delta;
@@ -368,6 +517,7 @@ void Motion::step(std::int64_t tick, const Interaction &input, float waveTime, b
         }
     }
     m_impacts.render(pixelsPerColumn, m_wake);
+    advanceEntropy(tick, input, waveTime);
     m_previousWaveTime = waveTime;
     m_tick = tick;
 }
@@ -416,6 +566,7 @@ void Motion::emitFragment(int emitter, Emitter &contact, const Particle &particl
 
 void Motion::frame(double seconds, float trailLength, Frame &out) const
 {
+    out.entropy = entropyFrame();
     if (m_tick < 0) {
         out.sprites.clear();
         out.fragments.clear();

@@ -15,6 +15,56 @@ WallpaperItem {
         id: renderer
         anchors.fill: parent
 
+        entropyOptions: ({
+            enabled: Boolean(root.cfg.entropyEnabled ?? false),
+            global: Boolean(root.cfg.entropyGlobal ?? true),
+            perFlow: Boolean(root.cfg.entropyPerFlow ?? true),
+            local: Boolean(root.cfg.entropyLocal ?? true),
+            propagation: Boolean(root.cfg.entropyPropagation ?? true),
+            interact: Boolean(root.cfg.entropyInteract ?? true),
+            intertwine: Boolean(root.cfg.entropyIntertwine ?? true),
+            manual: Boolean(root.cfg.entropyManual ?? false),
+            persistent: Boolean(root.cfg.entropyPersistent ?? false),
+            nodes: Boolean(root.cfg.entropyNodes ?? true),
+            vortices: Boolean(root.cfg.entropyVortices ?? true),
+            fusion: Boolean(root.cfg.entropyFusion ?? true),
+            rupture: Boolean(root.cfg.entropyRupture ?? true),
+            harmony: Boolean(root.cfg.entropyHarmony ?? true),
+            residual: Boolean(root.cfg.entropyResidual ?? true),
+            collapse: Boolean(root.cfg.entropyCollapse ?? true),
+            strands: Number(root.cfg.entropyStrands ?? 24),
+            mode: Number(root.cfg.entropyMode ?? 8),
+            dispersion: Number(root.cfg.entropyDispersion ?? 1),
+            depth: Number(root.cfg.entropyDepth ?? 1),
+            tension: Number(root.cfg.entropyTension ?? 1),
+            persistence: Number(root.cfg.entropyPersistence ?? 12),
+            dissipation: Number(root.cfg.entropyDissipation ?? 1),
+            speed: Number(root.cfg.entropySpeed ?? 1),
+            aggregation: Number(root.cfg.entropyAggregation ?? 0.5),
+            attraction: Number(root.cfg.entropyAttraction ?? 1),
+            repulsion: Number(root.cfg.entropyRepulsion ?? 1),
+            turbulence: Number(root.cfg.entropyTurbulence ?? 1),
+            vortex: Number(root.cfg.entropyVortex ?? 1),
+            inertia: Number(root.cfg.entropyInertia ?? 1),
+            gain: [
+                Number(root.cfg.entropyMagnetGain ?? 1.0),
+                Number(root.cfg.entropyZipperGain ?? 1.0),
+                Number(root.cfg.entropyGravityGain ?? 1.0),
+                Number(root.cfg.entropyResonanceGain ?? 1.0),
+                Number(root.cfg.entropyReverseGain ?? 1.0),
+                Number(root.cfg.entropyEvolutionGain ?? 1.0)
+            ],
+            mix: [
+                Number(root.cfg.entropyMix0 ?? 0.7),
+                Number(root.cfg.entropyMix1 ?? 0.3),
+                Number(root.cfg.entropyMix2 ?? 0.8),
+                Number(root.cfg.entropyMix3 ?? 0.5),
+                Number(root.cfg.entropyMix4 ?? 0.2),
+                Number(root.cfg.entropyMix5 ?? 0.4),
+                Number(root.cfg.entropyMix6 ?? 0.7),
+                Number(root.cfg.entropyMix7 ?? 0.2)
+            ]
+        })
         quality: Number(root.cfg.quality ?? 3)
         targetFps: Number(root.cfg.targetFps ?? 120)
         particleCount: Number(root.cfg.particleCount ?? 12000)
@@ -92,5 +142,33 @@ WallpaperItem {
         pauseWhenCovered: Boolean(root.cfg.pauseWhenHidden ?? true)
         renderingPaused: Boolean(root.cfg.renderingPaused ?? false)
         visible: !renderer.renderingPaused && !renderer.frozen
+    }
+
+    Rectangle {
+        anchors { top: parent.top; right: parent.right; margins: 16 }
+        color: "#b0000000"
+        radius: 6
+        width: metrics.implicitWidth + 24
+        height: metrics.implicitHeight + 16
+        visible: renderer.visible && renderer.entropyOptions.enabled && renderer.particleSimulation === 1
+            && renderer.mainFlowEnabled && renderer.particlesEnabled && metrics.text.length > 0
+        Text {
+            id: metrics
+            anchors.centerIn: parent
+            color: "white"
+            text: {
+                const stats = renderer.entropyStats
+                const lines = []
+                if (root.cfg.entropyShowEntropy)
+                    lines.push(i18nd("plasma_wallpaper_org.xmbflow.interactive", "Entropy") + ": " + Math.round(stats.entropy * 100) + "%")
+                if (root.cfg.entropyShowEnergy)
+                    lines.push(i18nd("plasma_wallpaper_org.xmbflow.interactive", "Energy") + ": " + Math.round(stats.energy * 100) + "%")
+                if (root.cfg.entropyShowStrands)
+                    lines.push(i18nd("plasma_wallpaper_org.xmbflow.interactive", "Free strands") + ": " + stats.freeStrands)
+                if (root.cfg.entropyShowNuclei)
+                    lines.push(i18nd("plasma_wallpaper_org.xmbflow.interactive", "Nuclei") + ": " + stats.nuclei)
+                return lines.join("\n")
+            }
+        }
     }
 }

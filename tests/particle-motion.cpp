@@ -477,6 +477,61 @@ void checkWorldSpaceHandoff()
     check(false, "the fixture must actually detach the particle before testing the handoff");
 }
 
+void checkEntropyBridge()
+{
+    Settings s;
+    s.virtualSize = {4480, 1080};
+    s.referenceSize = {1920, 1080};
+    s.domainLeft = -1.5f;
+    s.domainRight = 2.5f;
+    s.count = s.stride = 100;
+    s.speed = 0;
+    s.entropy.enabled = true;
+    s.entropy.strands = 8;
+    s.entropy.persistent = true;
+    auto shared = std::make_shared<LinkedSweep>();
+    Motion source(s, shared);
+    s.entropy.enabled = false;
+    Motion other(s, shared), classic(s);
+    Frame a, b, c;
+    const auto step = [&](int tick) {
+        const double time = 137.0 + tick / 60.0;
+        advance(source, time);
+        advance(other, time);
+        advance(classic, time);
+        source.frame(time, 1, a);
+        other.frame(time, 1, b);
+        classic.frame(time, 1, c);
+    };
+    step(0);
+    check(a.entropy.points.empty(), "no geometry before an event");
+    source.entropyCommand("explode", 1);
+    classic.entropyCommand("explode", 1);
+    for (int tick = 1; tick <= 150; ++tick)
+        step(tick);
+    check(!a.entropy.points.empty() && a.entropy.points[XmbEntropy::columns/2].entropy > .65f,
+          "the origin must separate as fully as the rest of the front");
+    check(a.entropy.entropy > 0 && a.entropy.strands == 8 && a.entropy.freeStrands > 0,
+          "standard explosion must free strings, not just disturb the plane");
+    check(b.entropy.entropy == a.entropy.entropy && b.entropy.points.size() == a.entropy.points.size(),
+          "linked worlds share the same decomposed surface even with different settings");
+    check(c.entropy.points.empty() && c.calm == 0, "Classic must ignore entropy commands");
+    source.entropyCommand("freeze", 2);
+    source.entropyCommand("freeze", 2);
+    source.entropyCommand("restore", 3);
+    for (int tick = 151; tick <= 1050; ++tick)
+        step(tick);
+    check(a.entropy.points.empty() && b.entropy.points.empty(), "restore overrides sandbox and freeze");
+    source.entropyCommand("explode", 4);
+    for (int tick = 1051; tick <= 1130; ++tick)
+        step(tick);
+    check(!a.entropy.points.empty(), "second explosion reuses the solver");
+    source.entropyCommand("reset", 5);
+    step(1131);
+    check(a.entropy.points.empty() && b.entropy.points.empty() && a.sweep.w() == 0,
+          "reset cancels the shared sweep and its interpolation history");
+}
+
 void checkLinkedSweep()
 {
     Settings s;
@@ -972,6 +1027,7 @@ int main()
     checkWaveCollisions();
     checkReaction();
     checkLinkedSweep();
+    checkEntropyBridge();
     checkReactionFromParticles();
     checkWakeEdges();
     checkWakeAffectsOnlyRibbon();

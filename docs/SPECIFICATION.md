@@ -44,6 +44,9 @@ and must provide a dedicated removal path.
 
 ## Architecture
 
+See [Entropia dinamica](ENTROPIA-DINAMICA.md) for the optional strand simulation,
+interaction model, reconstruction modes, presets and acceptance criteria.
+
 ```text
 Plasma WallpaperItem
 ├── package/contents/ui/main.qml
