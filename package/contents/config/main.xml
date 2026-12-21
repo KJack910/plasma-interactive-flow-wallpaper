@@ -98,6 +98,10 @@
       <label>Rendering structure: original or altered.</label>
       <default>0</default>
     </entry>
+    <entry name="asciiMode" type="Int">
+      <label>ASCII flow mode: off, density, matrix or holographic.</label>
+      <default>0</default>
+    </entry>
     <entry name="hashFlows" type="Bool">
       <label>Draw flows made of hexadecimal hash values.</label>
       <default>false</default>
