@@ -181,10 +181,26 @@ void main() {
         vec3 p = vec3(image, 0.0) + rayStep * depth;
         p.xy -= stirring * (1.0 + depth * 0.50);
         vec4 gas = vec4(0.0);
-        for (int stream = 0; stream < uStreamCount; ++stream) {
-            if ((candidates & (1 << stream)) != 0)
-                gas += sampleStream(p, stream);
-        }
+        // Keep all nine stream indices constant for uniform array lookups.
+        // Accumulate in the original order, skipping streams outside the ray.
+        if ((candidates & (1 << 0)) != 0)
+            gas += sampleStream(p, 0);
+        if ((candidates & (1 << 1)) != 0)
+            gas += sampleStream(p, 1);
+        if ((candidates & (1 << 2)) != 0)
+            gas += sampleStream(p, 2);
+        if ((candidates & (1 << 3)) != 0)
+            gas += sampleStream(p, 3);
+        if ((candidates & (1 << 4)) != 0)
+            gas += sampleStream(p, 4);
+        if ((candidates & (1 << 5)) != 0)
+            gas += sampleStream(p, 5);
+        if ((candidates & (1 << 6)) != 0)
+            gas += sampleStream(p, 6);
+        if ((candidates & (1 << 7)) != 0)
+            gas += sampleStream(p, 7);
+        if ((candidates & (1 << 8)) != 0)
+            gas += sampleStream(p, 8);
         if (gas.a > 0.0) {
             float segmentTransmission = exp(-gas.a * distancePerStep * openPath);
             radiance += transmission * (1.0 - segmentTransmission) * gas.rgb / gas.a;
